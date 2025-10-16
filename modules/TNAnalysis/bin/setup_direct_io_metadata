@@ -1,0 +1,68 @@
+#!/bin/bash
+#
+# Setup direct I/O for metadata
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Setting up direct I/O for metadata"
+export TASK_INPUT_REQUIRED=0
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+function task_command()
+{
+  if [[ "$OPT_grid_location" = "" ]]; then
+    log_error "Please set the dataset location using -l/--location"
+    exit 2
+  fi
+
+  local INPUT_FIND INPUT_META_FIND GRID_INPUT GRID_INPUT_METADATA GRID_NAME
+  load_inputs
+
+  if [[ "$GRID_INPUT_METADATA" = "" ]]; then
+    echo "Not available"
+    return
+  fi
+
+  if [[ ! -d "$INPUT_PATH/metadata" ]]; then
+    mkdir -p "$INPUT_PATH/metadata"
+  fi
+
+  if [[ ! -d "$INPUT_PATH/rucio/metadata" ]]; then
+    mkdir -p "$INPUT_PATH/rucio/metadata"
+  fi
+
+  "$TNANALYSIS_PYTHON" "$TNANALYSIS/scripts/python/list_file_pfns_metadata.py" "$OPT_grid_location" "$GRID_INPUT_METADATA" "$OPT_input_truth"
+
+  if [[ ! $ANALYSIS_DIRECT_IO -eq 1 ]]; then
+    echo "Direct I/O not enabled, downloading metadata"
+
+    # make temp folder
+    if [[ ! -d "$TNANALYSIS_TMPDIR" ]]; then
+      mkdir "$TNANALYSIS_TMPDIR"
+    fi
+
+    local file file_out
+    for file_out in "$INPUT_PATH/rucio/metadata"/*; do
+      file="$(cat "$file_out")"
+      file="${file//rucio\:\/\/rucio-lb-prod.cern.ch\/replicas\//}"
+      file="${file//\//\:}"
+      file_out="${file_out//rucio\//}"
+
+      rucio download --dir "$TNANALYSIS_TMPDIR" "$file"
+      mv "$TNANALYSIS_TMPDIR/${file//:/\/}" "$file_out"
+    done
+
+    if [[ -d "$TNANALYSIS_TMPDIR/user.$RUCIO_ACCOUNT" ]]; then
+      rm -r "$TNANALYSIS_TMPDIR/user.$RUCIO_ACCOUNT"
+    fi
+  fi
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

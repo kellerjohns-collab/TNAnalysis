@@ -1,0 +1,74 @@
+#!/bin/bash
+#
+# Upload histograms with rucio
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Uploading outputs with rucio"
+export TASK_INPUT_REQUIRED=1
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+# make temp folder
+if [[ ! -d "$TNANALYSIS_TMPDIR" ]]; then
+  mkdir "$TNANALYSIS_TMPDIR"
+fi
+
+function task_command()
+{
+  if [[ "$OPT_grid_location" = "" ]]; then
+    log_error "Please set the dataset location using -l/--location"
+    exit 2
+  fi
+
+  if [[ "$OPT_grid_revision" = "" ]]; then
+    log_error "Please set the dataset revision using -r/--revision"
+    exit 3
+  fi
+
+  local files file file_out prefix
+  prefix="user.$RUCIO_ACCOUNT.TNAnalysis.histograms.$ANALYSIS_NAME.$j.$OPT_grid_revision"
+  echo "Prefix: $prefix"
+
+  files=$(find "$OUTPUT_HIST" -name "$input.*.root")
+  for file in $files; do
+    file=${file//$OUTPUT_HIST\//}
+    if [[ "$file" = *".Theory."* ]] || [[ "$file" = *".CrossSection."* ]] || [[ "$file" = *".StressTest."* ]] || [[ "$file" = *".HeavyFlavour."* ]]; then
+      continue
+    fi
+
+    file_out="$prefix.hist.$file"
+
+    if ! rucio stat "user.$RUCIO_ACCOUNT:$file_out" > /dev/null 2>&1; then
+      echo "    hist/$file as $file_out"
+      cp "$OUTPUT_HIST/$file" "$TNANALYSIS_TMPDIR/$file_out"
+      rucio upload --rse "$OPT_grid_location" "user.$RUCIO_ACCOUNT:$prefix" "$TNANALYSIS_TMPDIR/$file_out"
+      rm "$TNANALYSIS_TMPDIR/$file_out"
+    fi
+  done
+
+  files=$(find "$OUTPUT_TRUTH" -name "$input.*.root")
+  for file in $files; do
+    file=${file//$OUTPUT_TRUTH\//}
+    if [[ "$file" = *".Theory."* ]] || [[ "$file" = *".CrossSection."* ]] || [[ "$file" = *".StressTest."* ]] || [[ "$file" = *".HeavyFlavour."* ]]; then
+      continue
+    fi
+
+    file_out="$prefix.truth.$file"
+
+    if ! rucio stat "user.$RUCIO_ACCOUNT:$file_out" > /dev/null 2>&1; then
+      echo "    truth/$file as $file_out"
+      cp "$OUTPUT_TRUTH/$file" "$TNANALYSIS_TMPDIR/$file_out"
+      rucio upload --rse "$OPT_grid_location" "user.$RUCIO_ACCOUNT:$prefix" "$TNANALYSIS_TMPDIR/$file_out"
+      rm "$TNANALYSIS_TMPDIR/$file_out"
+    fi
+  done
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

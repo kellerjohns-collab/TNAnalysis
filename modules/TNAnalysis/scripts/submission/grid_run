@@ -1,0 +1,5 @@
+#!/bin/bash
+
+set -e
+
+code/bin/tn_fill config.json xsec.json "$2" "$2.root" "$1" "$3.$4.root" "$5" 0 --systematics "$4" --fakes fake_factors.root

@@ -1,0 +1,35 @@
+#!/bin/bash
+#
+# Sheck samples used for parameters
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Listing systematics"
+export TASK_INPUT_REQUIRED=1
+export TASK_SYSTEMATICS_REQUIRED=1
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  for f in $(find "$INPUT_PATH/metadata" -mindepth 1 -maxdepth 1 \( -iname '*.root*' -a \( $INPUT_META_FIND \) \) | sort); do
+    local sample=${f//${INPUT_PATH}\/metadata\//}
+    sample=${sample//\.root/}
+    local sample_id=$sample
+    if [[ $ANALYSIS_DIRECT_IO -eq 1 ]]; then
+      f=$(cat "$f")
+    fi
+    echo "$f"
+    tn_dump_systematics "$OUTPUT_BASE/config.json" "$f" "$sample_id" "$OPT_systematics" --detailed
+  done
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

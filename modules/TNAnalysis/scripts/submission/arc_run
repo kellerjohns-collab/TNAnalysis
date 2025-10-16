@@ -1,0 +1,95 @@
+#!/bin/bash
+#
+# Run job on the arc-based cluster
+#
+
+# Node info
+hostname
+if [[ -f /etc/redhat-release ]]; then
+  cat /etc/redhat-release
+fi
+id
+ulimit -n
+
+echo
+
+ls -Fh -l
+
+echo
+
+if [[ -n ${4+x} ]] && [[ -f "${4}/hist.root" ]]; then
+  exit 0
+fi
+
+# Prepare ATLAS environment
+export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
+# shellcheck disable=SC1090
+source "${ATLAS_LOCAL_ROOT_BASE}/user/atlasLocalSetup.sh"
+lsetup "views ${1} ${2}"
+
+echo
+
+# Extract tar
+mkdir code
+pushd code > /dev/null || exit
+tar xzvf "../TNAnalysis.tar.gz"
+popd > /dev/null || exit
+
+echo
+
+# Run script
+TNANALYSIS="$(pwd)/code"
+export TNANALYSIS
+export PATH="$PATH:$TNANALYSIS/bin"
+export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$TNANALYSIS/lib"
+export OMP_NUM_THREADS=1
+
+(set -x; eval "${3}")
+
+code=$?
+
+echo
+echo "Finished with exit code: $code"
+
+# Check for return code
+if [[ ! $code -eq 0 ]]; then
+  exit $code
+fi
+
+# Check if output exists
+if [[ ! -f hist.root ]]; then
+  echo "Error: Output file does not exist!"
+  exit 100
+fi
+
+# Check if output size is non-zero
+if [[ ! -s hist.root ]]; then
+  echo "Error: Output file is empty!"
+  exit 200
+fi
+
+# Copy output to temp location if needed
+if [[ -z ${4+x} ]]; then
+  exit 0
+fi
+
+if [[ ! -d ${4} ]]; then
+  mkdir -p "${4}"
+fi
+
+echo "Moving output to ${4}..."
+mv hist.root "${4}/"
+chmod 0666 "${4}/hist.root"
+setfacl -m m::rw- "${4}/hist.root"
+
+# Check if output exists
+if [[ ! -f "${4}/hist.root" ]]; then
+  echo "Error: Moved file not found!"
+  exit 101
+fi
+
+# Check if output size is non-zero
+if [[ ! -s "${4}/hist.root" ]]; then
+  echo "Error: Moved file is empty!"
+  exit 201
+fi

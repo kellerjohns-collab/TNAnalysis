@@ -1,0 +1,43 @@
+find_program(UV_EXE uv)
+
+set(_UV_VERSION "0.6.16")
+set(_UV_BASE_URL "https://github.com/astral-sh/uv/releases/download/${_UV_VERSION}")
+
+if(UV_EXE STREQUAL "UV_EXE-NOTFOUND")
+    message(STATUS "uv not found, downloading it")
+
+    if(NOT APPLE AND NOT UNIX)
+        message(FATAL_ERROR "Unsupported platform: ${CMAKE_SYSTEM_NAME}")
+    endif()
+
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "(x86)|(X86)|(amd64)|(AMD64)")
+        if(APPLE)
+            set(UV_NAME "${_UV_BASE_URL}/uv-x86_64-apple-darwin.tar.gz")
+            set(UV_HASH "SHA256=ce512b5e40a8ad2916a46df2bdba729d5541e4b3649a09aaddff6e525be012e4")
+        elseif(UNIX)
+            set(UV_URL "${_UV_BASE_URL}/uv-x86_64-unknown-linux-musl.tar.gz")
+            set(UV_HASH "SHA256=25024557931d04cc34f80b818c7547c9c62b762ec6df807e30cb52f383fa2615")
+        endif()
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "(arm)|(ARM)|(aarch64)")
+        if(APPLE)
+            set(UV_URL "${_UV_BASE_URL}/uv-aarch64-apple-darwin.tar.gz")
+            set(UV_HASH "SHA256=2b1ea0d5cf27375738f5f0f229587bc3590c0f501cb00bc48133a3d122d28364")
+        elseif(UNIX)
+            set(UV_URL "${_UV_BASE_URL}/uv-aarch64-unknown-linux-musl.tar.gz")
+            set(UV_HASH "SHA256=ae3f793c62fe6ced80483d6c78cb49f06a01088bc5d86f1446a9b5988b2acecc")
+        endif()
+    else()
+        message(FATAL_ERROR "Unsupported architecture: ${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+
+    message(STATUS "Downloading uv from ${UV_URL}")
+    set(UV_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    file(DOWNLOAD ${UV_URL} ${UV_DIR}/uv.tar.gz EXPECTED_HASH ${UV_HASH})
+    file(ARCHIVE_EXTRACT INPUT ${UV_DIR}/uv.tar.gz DESTINATION ${UV_DIR})
+    file(REMOVE ${UV_DIR}/uv.tar.gz)
+
+    file(GLOB UV_EXTRACTED ${UV_DIR}/uv*)
+    find_program(UV_EXE uv PATHS ${UV_EXTRACTED} REQUIRED NO_DEFAULT_PATH)
+endif()
+
+message(STATUS "Found uv: ${UV_EXE}")

@@ -1,0 +1,110 @@
+#!/bin/bash
+#
+# Run job on the condor-based cluster
+#
+
+# Node info
+hostname
+if [[ -f /etc/redhat-release ]]; then
+  cat /etc/redhat-release
+fi
+id
+
+echo
+echo "$1"
+echo "$2"
+echo "$3"
+if [[ -n ${4+x} ]]; then
+  echo "$4"
+fi
+if [[ -n ${5+x} ]]; then
+  echo "$5"
+fi
+
+echo
+
+# Prepare ATLAS environment
+export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
+# shellcheck disable=SC1090
+source "${ATLAS_LOCAL_ROOT_BASE}/user/atlasLocalSetup.sh" --
+lsetup "views ${1} ${2}"
+
+echo
+
+if [[ -n ${5+x} ]]; then
+  touch dummy.txt
+fi
+
+# Test for existing success/failure
+if [[ -f SUCCESS ]] || [[ -n ${5+x} && -f "${4}/SUCCESS" ]]; then
+  echo "This job already succeeded. Exiting..."
+  if [[ -n ${5+x} && -f "${4}/SUCCESS" ]]; then
+    cp "${4}/hist.root" .
+  fi
+  exit 0
+fi
+if [[ -f FAILED ]]; then
+  rm FAILED
+fi
+if [[ -n ${5+x} && -f "${4}/FAILED" ]]; then
+  rm "${4}/FAILED"
+fi
+
+TNANALYSIS="$(pwd)/code"
+if [[ -z ${4+x} ]] || [[ ! -d "${4}/code" ]]; then
+  # Extract tar
+  mkdir code
+  pushd code > /dev/null || exit
+  tar xzvf "../TNAnalysis.tar.gz"
+  popd > /dev/null || exit
+  echo
+else
+  TNANALYSIS="${4}/code"
+fi
+
+# Run script
+export TNANALYSIS
+export PATH="$PATH:$TNANALYSIS/bin"
+export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$TNANALYSIS/lib"
+export OMP_NUM_THREADS=1
+
+# Check for proxy
+echo "X509_CERT_DIR=$X509_CERT_DIR"
+echo "X509_USER_PROXY=$X509_USER_PROXY"
+echo
+
+# Execute command
+echo "${3}"
+eval "${3}"
+
+code=$?
+
+echo
+echo "Finished with exit code: $code"
+
+# Check for return code
+if [[ ! $code -eq 0 ]]; then
+  if [[ -n ${5+x} ]]; then
+    touch "${4}/FAILED"
+  else
+    touch FAILED
+  fi
+
+  if [[ -f "hist.root" ]]; then
+    rm "hist.root"
+  fi
+
+  exit $code
+fi
+
+if [[ -n ${5+x} ]]; then
+  touch "${4}/SUCCESS"
+
+  if [[ "${4}" == "/eos/"* ]]; then
+    xrdcp "hist.root" "${4}/hist.root"
+  else
+    cp "hist.root" "${4}/hist.root"
+  fi
+else
+  touch SUCCESS
+fi

@@ -1,0 +1,49 @@
+#!/bin/bash
+#
+# Merge fake factors
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+if [[ -z ${3+x} ]]; then
+  echo "Error: provide 2 inputs and one output" 1>&2
+  exit 1
+fi
+
+INPUT1="$ANALYSIS_CURRENT_DIR/$1/hist"
+INPUT2="$ANALYSIS_CURRENT_DIR/$2/hist"
+OUTPUT="$ANALYSIS_CURRENT_DIR/$3/hist"
+
+if [[ ! -d "$INPUT1" ]]; then
+  echo "Error: '$INPUT1' does not exist" 1>&2
+  exit 2
+fi
+
+if [[ ! -d "$INPUT2" ]]; then
+  echo "Error: '$INPUT2' does not exist" 1>&2
+  exit 2
+fi
+
+echo "Will create '$OUTPUT'"
+read -rp "Press enter to continue"
+echo
+
+if [[ ! -d "$OUTPUT" ]]; then
+  mkdir -p "$OUTPUT"
+fi
+
+files=$(find "$INPUT1" -iname '*.root' | sort)
+for f in $files; do
+  f=${f//$INPUT1\//}
+
+  if [[ ! -f "$INPUT1/$f" ]] || [[ ! -f "$INPUT2/$f" ]]; then
+    continue
+  fi
+
+  echo "$f"
+  tn_merge_fake_factors "$INPUT1/$f" "$INPUT2/$f" "$OUTPUT/$f"
+  echo
+done

@@ -1,0 +1,31 @@
+#ifndef TN_FOURLEPTONFILL_
+#define TN_FOURLEPTONFILL_
+
+#include "fill/mode/MultiLeptonFill.h"
+
+#include <memory>
+
+class TChain;
+
+namespace TNAnalysis
+{
+
+class ConfigManager;
+class SampleInfoManager;
+class SystematicsManager;
+
+class FourLeptonFill : public MultiLeptonFill
+{
+public:
+    FourLeptonFill(ConfigManager *config,
+                   SampleInfoManager *sampleInfo,
+                   SystematicsManager *systematics,
+                   std::unique_ptr<TChain> chain);
+
+    void init() final;
+    void processEvent(double weight) final;
+};
+
+} // namespace TNAnalysis
+
+#endif // TN_FOURLEPTONFILL_

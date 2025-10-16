@@ -1,0 +1,43 @@
+#!/bin/bash
+#
+# Plot systematics histograms
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Plotting systematics"
+export TASK_INPUT_REQUIRED=0
+export TASK_SYSTEMATICS_REQUIRED=1
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra="--systematics $OPT_systematics"
+  if [[ $OPT_plotting_unfolded -eq 1 ]]; then
+    extra="$extra --unfolded"
+  fi
+  if [[ ! $JOB_fakes -eq 1 ]]; then
+    extra="$extra --no-fakes"
+  fi
+  if [[ $OPT_plotting_nopub -eq 1 ]]; then
+    extra="$extra --no-pub"
+  fi
+  if [[ "$OPT_task_mode" != "Nominal" ]]; then
+    extra="$extra --mode $OPT_task_mode"
+  fi
+
+  job_representative_metadata
+
+  if [[ ! -d "$OUTPUT_SYSTEMATICS" ]]; then
+    mkdir -p "$OUTPUT_SYSTEMATICS"
+  fi
+
+  tn_plot_sys "$OUTPUT_BASE/config.json" "$VAR_representative_metadata" "$OUTPUT_HIST" "$OUTPUT_BASE" "$OUTPUT_SYSTEMATICS" $extra
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

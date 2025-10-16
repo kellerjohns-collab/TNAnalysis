@@ -1,0 +1,37 @@
+#!/bin/bash
+#
+# Plot unfolded data and compare it to different predictions
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Plotting unfolded data and predictions"
+export TASK_INPUT_REQUIRED=0
+export TASK_SYSTEMATICS_REQUIRED=0
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra=""
+  if [[ $OPT_enable_archive -eq 1 ]]; then
+    extra="$extra --archive"
+  fi
+  if [[ $OPT_plotting_nopub -eq 1 ]]; then
+    extra="$extra --no-pub"
+  fi
+  if [[ "$OPT_task_mode" != "Nominal" ]]; then
+    extra="$extra --mode $OPT_task_mode"
+  fi
+  if [[ $OPT_task_ttbar_reweighting -eq 1 ]]; then
+    extra="$extra --ttbar-reweighting"
+  fi
+
+  tn_plot_predictions "$OUTPUT_BASE/config.json" "$OUTPUT_TRUTH" "$OUTPUT_BASE" "$OUTPUT_PLOTS" "$OUTPUT_LATEX" $extra
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

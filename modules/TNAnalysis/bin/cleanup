@@ -1,0 +1,20 @@
+#!/bin/bash
+#
+# Cleanup job working directory
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Cleaning jobs working directory"
+export TASK_INPUT_REQUIRED=0
+
+function task_command()
+{
+  job_cleanup "$j"
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

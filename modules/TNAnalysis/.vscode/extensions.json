@@ -1,0 +1,11 @@
+{
+    "recommendations": [
+        "albertopdrf.root-file-viewer",
+        "charliermarsh.ruff",
+        "llvm-vs-code-extensions.vscode-clangd",
+        "ms-python.mypy-type-checker",
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "timonwong.shellcheck"
+    ]
+}

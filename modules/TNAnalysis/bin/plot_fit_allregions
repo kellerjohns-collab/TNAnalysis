@@ -1,0 +1,220 @@
+#!/usr/bin/env python
+
+from ROOT import TLatex
+from ROOT import vector
+from ROOT import TGraphAsymmErrors, TH1D, THStack, TLegend
+from importlib import import_module
+from json import load
+
+# Setup library access
+from TNAnalysis.plot_helpers import plot, \
+    hist_error, hist_integral, style_sample, vertical_separator
+
+# Other imports
+from TNAnalysis.enums import BaseColor, FillColor, FillLineColor, FillStyle, LeptonChannel, PlotSize, Publication, Quantity, Ratio, channel_id, channel_sign, sign_label
+
+from os import environ
+from os.path import basename, join, normpath
+from sys import argv
+fit_output = environ['ANALYSIS_FIT_DIR']
+config = basename(normpath(fit_output))
+input_path = join(fit_output, 'yields')
+output_path = join(fit_output, 'plots')
+pre_fit = not (len(argv) >= 2 and argv[1] == 'final')
+
+print('Config: {}'.format(config))
+
+# Setup config
+analysis = environ['ANALYSIS_NAME']
+analysis_global = import_module(analysis + '.analysis').GlobalConfig
+publication = analysis_global.publication
+if (len(argv) >= 2 and argv[1] == 'private') or (len(argv) >= 3 and argv[2] == 'private'):
+    publication = Publication.NoLabel
+all_jobs_dict = analysis_global.plots[config]
+SRs = all_jobs_dict['SR']
+CRs = all_jobs_dict['CR']
+VRs = all_jobs_dict['VR']
+all_jobs = CRs + VRs + SRs
+
+# Setup style
+plot.setupPlotting()
+
+# Get samples
+first_job = import_module(analysis + '.' + all_jobs[0]).JobConfig
+samples = [s for s in first_job.samples
+           if not s.fake_composition_only and not s.theory_only]
+
+# Read histograms
+names = []
+labels = []
+blinded_state = []
+data_pre = []
+data_post = []
+lines_dashed = []
+lines_full = []
+for job in all_jobs:
+    analysis_job = import_module(analysis + '.' + job).JobConfig
+    blinded = analysis_job.blinded
+    channels = [(c, channel_id(c)) for c in analysis_job.channels]
+    channels.sort(key=lambda x: x[1])
+
+    for channel in channels:
+        if channel[0] == LeptonChannel.DiLepton:
+            continue
+
+        if analysis_job.fittedChannels and channel[0] not in analysis_job.fittedChannels:
+            continue
+
+        job_name = '{}_{}_{}'.format(
+            analysis_job.exportId,
+            sign_label(analysis_job.variations[0].sign),
+            channel[1])
+
+        with open(join(input_path, '{}.json'.format(job_name))) as f:
+            job_data = load(f)
+
+        info_pre = {}
+        info_post = {}
+        for s in samples:
+            s_info = job_data[s.id]
+            info_pre[s.id] = s_info['pre']
+            info_post[s.id] = s_info['post']
+        if not blinded:
+            info_pre['data'] = job_data['data']
+            info_post['data'] = job_data['data']
+        info_pre['mc'] = job_data['mc']['pre']
+        info_post['mc'] = job_data['mc']['post']
+
+        print(job_name)
+        names.append(job_name)
+        labels.append(channel_sign(
+            channel[0], analysis_job.variations[0].sign).replace('\\', '#'))
+        blinded_state.append(blinded)
+        data_pre.append(info_pre)
+        data_post.append(info_post)
+
+    if len(channels) > 1:
+        if job in CRs:
+            if CRs[-1] == job:
+                lines_full.append(len(data_post) - 0.5)
+            elif '_OS' not in job and '_SS' not in job:
+                lines_dashed.append(len(data_post) - 0.5)
+        if job in VRs:
+            if VRs[-1] == job:
+                lines_full.append(len(data_post) - 0.5)
+            elif '_OS' not in job and '_SS' not in job:
+                lines_dashed.append(len(data_post) - 0.5)
+        if job in SRs:
+            if SRs[-1] != job and '_OS' not in job and '_SS' not in job:
+                lines_dashed.append(len(data_post) - 0.5)
+
+# Make histograms/graphs
+jobs_len = len(data_post)
+hist_data = TH1D('hist_data', 'data', jobs_len, -0.5, jobs_len - 0.5)
+hist_data.SetTitle('Data')
+graph_mc = TGraphAsymmErrors(jobs_len)
+graph_mc.SetTitle('Total SM')
+stack_bkg = THStack('stack_bkg', 'bkg')
+stack_bkg_pre = THStack('stack_bkg_pre', 'bkg')
+hist_bkg = {}
+hist_bkg_pre = {}
+for s in samples:
+    hist_s = TH1D('hist_' + s.id, s.id,
+                  jobs_len, -0.5, jobs_len - 0.5)
+    style_sample(hist_s, s)
+    hist_bkg[s.id] = hist_s
+    stack_bkg.Add(hist_s)
+
+    hist_s_pre = TH1D('hist_' + s.id + '_pre', s.id,
+                      jobs_len, -0.5, jobs_len - 0.5)
+    style_sample(hist_s_pre, s)
+    hist_bkg_pre[s.id] = hist_s_pre
+    stack_bkg_pre.Add(hist_s_pre)
+
+for i in range(jobs_len):
+    if not blinded_state[i]:
+        hist_data.SetBinContent(i + 1, hist_integral(data_post[i]['data']))
+
+    for s in samples:
+        hist_s = hist_bkg[s.id]
+        hist_s.SetBinContent(i + 1, hist_integral(data_post[i][s.id]))
+
+        hist_s_pre = hist_bkg_pre[s.id]
+        hist_s_pre.SetBinContent(i + 1, hist_integral(data_pre[i][s.id]))
+
+    graph_mc.SetPoint(i, i, hist_integral(data_post[i]['mc']))
+    graph_mc.SetPointError(i, 0.5, 0.5,
+                           hist_error(data_post[i]['mc'])[0], hist_error(data_post[i]['mc'])[1])
+
+# Plot
+canvas = plot.createCanvasHelper(PlotSize.Wide)
+graph_mc.SetFillStyle(FillStyle.ExpectedBand)
+graph_mc.SetFillColor(FillColor.ExpectedBand)
+graph_mc.SetLineWidth(3)
+graph_mc.SetLineColor(FillLineColor.ExpectedBand)
+
+labels_vec = vector('string')()
+for l in labels:
+    labels_vec.push_back(str(l))
+plot.drawComparisonHelper(Quantity.YieldSpecial, canvas, stack_bkg, hist_data, graph_mc,
+                          0, True, '', 'Events', 0.401, 1.599, labels_vec)
+pad_main = canvas.GetPrimitive('padMain')
+pad_ratio = canvas.GetPrimitive('padRatio')
+
+# Lines
+lines_plotted = []
+for line in lines_dashed:
+    lines_plotted.append(vertical_separator(pad_main, line, False))
+    lines_plotted.append(vertical_separator(pad_ratio, line, False))
+for line in lines_full:
+    lines_plotted.append(vertical_separator(pad_main, line, False))
+    lines_plotted.append(vertical_separator(pad_ratio, line, False))
+pad_main.cd()
+
+# Legend and ATLAS
+legendOffset = 1 if jobs_len < 20 else 0.6
+legendOffset2 = 3.25 if jobs_len < 20 else 3
+plot.drawLabelsHelper(Ratio.Large, canvas, publication,
+                      '#sqrt{s} = 13 TeV, 139 fb^{-1}', '', '', 0, BaseColor.Black, (lines_full[0] + 1.5) / jobs_len)
+plot.drawLegendHelper(Quantity.YieldSpecial, canvas,
+                      0, hist_data, (lines_full[1] + legendOffset) / jobs_len, -1, graph_mc)
+plot.drawLegendHelper(Quantity.YieldSpecial, canvas,
+                      stack_bkg, 0, (lines_full[1] + legendOffset2) / jobs_len, -1)
+
+# Pre-fit ratio
+legend = None
+if pre_fit:
+    pad_ratio.cd()
+    hist_data_pre = hist_data.Clone('hist_data_pre')
+    hist_data_pre.SetLineColor(BaseColor.Red)
+    hist_data_pre.SetMarkerColor(BaseColor.Red)
+    hist_data_pre.SetMarkerStyle(24)
+    plot.drawExtraGraphRatioHelper(hist_data_pre, stack_bkg_pre)
+
+    legend = TLegend(0.1, 0.85 - 0.0425 / (0.4 + 0.025), 0.2, 0.85)
+    legend.SetBorderSize(0)
+    legend.SetFillColor(0)
+    legend.SetFillStyle(0)
+    legend.SetTextSize(0.0315 / (0.4 + 0.025))
+    legend.SetTextFont(42)
+    legend.AddEntry(hist_data_pre, 'pre-fit ratio', 'PE')
+    legend.Draw()
+
+# Category labels
+pad_ratio.cd()
+label_offset = -0.275
+labels = all_jobs_dict['labels']
+latex = TLatex()
+latex.SetTextSize(0.042 / 0.425)
+latex.SetTextFont(42)
+latex.SetTextColor(BaseColor.Black)
+for (label, x) in labels:
+    latex.DrawLatex(x, label_offset, label)
+
+plot.redrawBorderHelper(pad_main)
+plot.redrawBorderHelper(pad_ratio)
+
+# Save the plots
+canvas.SaveAs(join(output_path, 'all_regions_{}.eps'.format(config)))
+canvas.SaveAs(join(output_path, 'all_regions_{}.pdf'.format(config)))
+canvas.SaveAs(join(output_path, 'all_regions_{}.png'.format(config)))

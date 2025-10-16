@@ -1,0 +1,127 @@
+# GitLab Continuous Integration configuration for the repository.
+
+# "Global" build stages.
+stages:
+  - lint
+  - build
+  - docker
+  - test
+  - deploy
+
+# Set the behaviour of the CI build.
+variables:
+  GIT_STRATEGY: fetch
+  GIT_SUBMODULE_STRATEGY: recursive
+
+# Run pre-commit hooks
+lint:pre-commit:
+  stage: lint
+  image: registry.cern.ch/docker.io/python:3.12
+  script:
+    - export PATH=/root/.local/bin:$PATH
+    - pip install pipx
+    - pipx install pre-commit
+    - pre-commit run --all-files
+
+# Release build step
+build:release:
+  stage: build
+  image: gitlab-registry.cern.ch/tadej/os-containers/ubuntu-root:6.36.02
+  before_script:
+    - echo $CONTAINER_TEST_IMAGE
+    - export MAKEFLAGS="-j`nproc` -l`nproc`"
+    - export PATH=/usr/local/bin:$PATH
+    - export PYTHONPATH=/usr/local/lib
+  script:
+    - mkdir -p ci_build
+    - cd ci_build/
+    - cmake -DCMAKE_INSTALL_PREFIX=/opt/TNAnalysis ../
+    - cmake --build .
+    - export DESTDIR=${PWD}/../ci_install
+    - cmake --build . --target install
+  artifacts:
+    paths:
+      - ci_install/*
+    expire_in: 1 day
+
+# Build with clang-tidy
+build:clang-tidy:
+  stage: build
+  tags:
+    - cvmfs
+  image: gitlab-registry.cern.ch/tadej/os-containers/alma9-dev
+  before_script:
+    - echo $CONTAINER_TEST_IMAGE
+    - export ATLAS_LOCAL_ROOT_BASE="/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase"
+    - set +e
+    - source ${ATLAS_LOCAL_ROOT_BASE}/user/atlasLocalSetup.sh
+    - lsetup "views LCG_108 x86_64-el9-gcc15-opt"
+    - lsetup "clang 20.1.7-x86_64-el9-gcc14-opt"
+    - set -e
+  script:
+    - mkdir -p ci_build
+    - cd ci_build/
+    - cmake -G Ninja -DCLANG_TIDY=ON ../
+    - cmake --build .
+
+# Run tests with coverage
+build:unit-test:
+  stage: build
+  coverage: '/COVERAGE: (\d+\.\d+\%)/'
+  image: gitlab-registry.cern.ch/tadej/os-containers/ubuntu-root-dev:6.36.02
+  before_script:
+    - echo $CONTAINER_TEST_IMAGE
+    - export MAKEFLAGS="-j`nproc` -l`nproc`"
+    - export PATH=/usr/local/bin:$PATH
+    - export PYTHONPATH=/usr/local/lib
+  script:
+    - mkdir -p ci_build
+    - cd ci_build/
+    - cmake -DCOVERAGE=ON -DCMAKE_BUILD_TYPE=Debug ../
+    - make
+    - make coverage
+    - export COVERAGE=$(cat coverage.summary | grep lines | grep -oE '([0-9]+\.[0-9]+)')
+    - "echo COVERAGE: ${COVERAGE}%"
+  artifacts:
+    paths:
+      - ci_build/coverage/*
+    expire_in: 1 day
+
+# Setup for building a Docker image from the repository's compiled code.
+docker:
+  stage: docker
+  dependencies:
+    - build:release
+  variables:
+    # To push to a specific docker tag other than latest(the default), amend the --destination parameter, e.g. --destination $CI_REGISTRY_IMAGE:$CI_BUILD_REF_NAME
+    # See https://docs.gitlab.com/ee/ci/variables/predefined_variables.html#variables-reference for available variables
+    IMAGE_DESTINATION: ${CI_REGISTRY_IMAGE}:${CI_COMMIT_REF_NAME}
+  image:
+    # The kaniko debug image is recommended because it has a shell, and a shell is required for an image to be used with GitLab CI/CD.
+    name: gcr.io/kaniko-project/executor:debug
+    entrypoint: [""]
+  script:
+    # Prepare Kaniko configuration file
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    # Build and push the image from the Dockerfile at the root of the project.
+    - /kaniko/executor --context $CI_PROJECT_DIR --dockerfile $CI_PROJECT_DIR/Dockerfile --destination $IMAGE_DESTINATION
+    # Print the full registry path of the pushed image
+    - echo "Image pushed successfully to ${IMAGE_DESTINATION}"
+
+# Deploy the pages generated to DFS
+dfsdeploy:
+  stage: deploy
+  dependencies:
+    - build:unit-test
+  only:
+    - master
+  # Custom docker image providing the needed tools to deploy in DFS
+  image: gitlab-registry.cern.ch/ci-tools/ci-web-deployer:latest
+  script:
+    # Script that performs the deploy to DFS. Makes use of the variables defined in the project
+    # It will not sync the generated content with the folder in DFS (risk of deleting DFS management files)
+    # It will just override the contents of DFS or copy new files
+    - deploy-dfs
+  # do not run any globally defined before_script or after_script for this step
+  before_script: []
+  after_script: []

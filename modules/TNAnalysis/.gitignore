@@ -1,0 +1,11 @@
+.cache
+.clang_complete
+
+/compile_commands.json
+/*.sh
+
+*_cpp.d
+*_cpp.so
+*_cpp_ACLiC_dict_rdict.pcm
+
+__pycache__

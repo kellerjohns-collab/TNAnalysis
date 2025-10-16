@@ -1,0 +1,47 @@
+#!/bin/bash
+#
+# Export latex tables
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Exporting latex tables"
+export TASK_INPUT_REQUIRED=0
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"
+
+OUTPUT_FOLDER="$ANALYSIS_CURRENT_DIR/common/latex"
+if [[ ! -d "$OUTPUT_FOLDER" ]]; then
+  mkdir -p "$OUTPUT_FOLDER"
+fi
+
+full_list=""
+for j in $VAR_jobs; do
+  job_info "$j"
+
+  generate_config "$j" "$OUTPUT_BASE/config.json"
+
+  j_inputs=$(find "$OUTPUT_LATEX" -type f -name '*yields' | sort)
+
+  for i in $j_inputs; do
+    if [[ "$full_list" != "" ]]; then
+      full_list="$full_list $i"
+    else
+      full_list="$i"
+    fi
+  done
+done
+
+if [[ $# -eq 1 ]]; then
+  LATEX_NAME=$*
+else
+  JOBS=${JOBS/ /}
+  JOBS=${JOBS// /_}
+  LATEX_NAME="$JOBS"
+fi
+
+tn_export_latex "$OUTPUT_BASE/config.json" "$LATEX_NAME" "$OUTPUT_FOLDER" $full_list

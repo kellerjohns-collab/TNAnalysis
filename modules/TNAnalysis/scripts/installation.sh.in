@@ -1,0 +1,7 @@
+#
+# Setup the installation information
+#
+
+TNANALYSIS_SOURCE_DIR="@CMAKE_SOURCE_DIR@"
+
+export TNANALYSIS_SOURCE_DIR

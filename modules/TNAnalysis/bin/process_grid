@@ -1,0 +1,37 @@
+#!/bin/bash
+#
+# Prepare, run and post-process the jobs on the grid
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Processing jobs on the grid"
+export TASK_INPUT_REQUIRED=1
+export TASK_SYSTEMATICS_REQUIRED=1
+export TASK_NO_DATA=1
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"
+
+# shellcheck source=scripts/processing/prepare.sh
+source "$SCRIPTS_DIR/processing/prepare.sh"
+# shellcheck source=scripts/processing/grid.sh
+source "$SCRIPTS_DIR/processing/grid.sh"
+
+# Some checks
+if [[ -z ${ANALYSIS_PRODUCTION_VERSION+x} ]]; then
+  echo "Error: 'ANALYSIS_PRODUCTION_VERSION' is not set" 1>&2
+  exit 1
+fi
+
+# Prepare jobs
+prepare_jobs_grid
+
+# Submit jobs
+submit_grid
+
+# We have success!
+log_success "All done successfully"

@@ -1,0 +1,12 @@
+[submodule "dependencies/prll"]
+	path = dependencies/prll
+	url = https://github.com/exzombie/prll.git
+[submodule "dependencies/docopt"]
+	path = dependencies/docopt
+	url = https://github.com/docopt/docopt.cpp.git
+[submodule "dependencies/GSL"]
+	path = dependencies/GSL
+	url = https://github.com/Microsoft/GSL.git
+[submodule "dependencies/Catch2"]
+	path = dependencies/Catch2
+	url = https://github.com/catchorg/Catch2.git

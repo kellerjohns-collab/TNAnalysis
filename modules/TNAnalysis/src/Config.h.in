@@ -1,0 +1,14 @@
+#ifndef TN_CONFIG_
+#define TN_CONFIG_
+
+#include <string_view>
+
+namespace TNAnalysis::Version
+{
+
+constexpr std::string_view number = "@TNAnalysis_VERSION@";
+constexpr std::string_view VCS = "@TNAnalysis_VERSION_VCS@";
+
+} // namespace TNAnalysis::Version
+
+#endif // TN_CONFIG_

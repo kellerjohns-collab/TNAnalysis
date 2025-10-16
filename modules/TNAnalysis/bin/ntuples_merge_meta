@@ -1,0 +1,99 @@
+#!/bin/bash
+#
+# Merge ntuples metadata
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run setup scripts before running" 1>&2
+  exit 1
+fi
+
+if [[ -z ${1+x} ]]; then
+  echo "Error: Set the relative input folder (first argument)!" 1>&2
+  exit 2
+fi
+
+if [[ -z ${2+x} ]]; then
+  echo "Error: Set find regex (second argument)!" 1>&2
+  exit 3
+fi
+
+if [[ ! -d "$ANALYSIS_NTUPLES_DIR/metadata/grid" ]]; then
+  mkdir -p "$ANALYSIS_NTUPLES_DIR/metadata/grid"
+fi
+
+function merge_dataset()
+{
+  if [[ -n ${5+x} ]]; then
+    echo "=== $3 ($5)"
+  else
+    echo "=== $3"
+  fi
+
+  # All task datasets
+  local d_all_hist
+  d_all_hist=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname "$3*" \) -a \( -iname "*$5.*" -o -iname "*${5}_fast.*" \) -a \( -iname '*hist' \) | sort)
+
+  # All hist files
+  local f_all_hist=""
+  for d in $d_all_hist; do
+    f_all_hist="$f_all_hist $(find "$d" -type f -iname '*.root*' | sort)"
+  done
+
+  if [[ "$f_all_hist" == "" ]]; then
+    return
+  fi
+
+  merge_dataset_hist "$f_all_hist" "$4" "$5"
+}
+
+function merge_dataset_hist()
+{
+  local fname=${2}.r1.root
+  if [[ -n ${3+x} ]]; then
+    fname=${2//MC/$3}.r1.root
+  fi
+
+  local m_out="$ANALYSIS_NTUPLES_DIR/metadata/grid/$fname"
+  if [[ ! -f $m_out ]]; then
+    hadd "$m_out" $1
+  else
+    echo "File already exists ($fname)"
+  fi
+  echo
+}
+
+campaigns="MC16a MC16d MC16e MC20a MC20d MC20e"
+files_MC=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname '*_hist' \) -exec basename \{\} \; | grep MC | sed 's/\(.*MC\).*/\1/' | sort | uniq)
+
+for f in $files_MC; do
+  out=$(echo "$f" | sed 's/\(.*\)\.\(.*MC\)/\1.metadata.\2/')
+  for c in $campaigns; do
+    merge_dataset "$1" "$2" "$f" "$out" "$c"
+  done
+
+  if [[ -f "$ANALYSIS_NTUPLES_DIR/metadata/grid/${out}16a.r1.root" ]]; then
+    merge_dataset_hist "$ANALYSIS_NTUPLES_DIR/metadata/grid/${out}16a.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out}16d.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out}16e.r1.root" "$out"
+  else
+    merge_dataset_hist "$ANALYSIS_NTUPLES_DIR/metadata/grid/${out}20a.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out}20d.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out}20e.r1.root" "$out"
+  fi
+done
+
+files_TRUTH=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname '*_hist' \) -exec basename \{\} \; | grep TRUTH | sed 's/\(.*TRUTH\).*/\1/' | sort | uniq)
+
+for f in $files_TRUTH; do
+  out=$(echo "$f" | sed 's/\(.*\)\.\(.*TRUTH\)/\1.metadata.\2/')
+  merge_dataset "$1" "$2" "$f" "$out"
+done
+
+files_data=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname '*_hist' \) -exec basename \{\} \; | grep Data | sed 's/\(.*[1-2][0-9]\).*/\1/' | sort | uniq)
+
+for f in $files_data; do
+  out_data=$(echo "$f" | sed 's/\(.*\)\.\(Data_[1-2][0-9]\)/\1.metadata.\2/')
+  merge_dataset "$1" "$2" "$f" "$out_data"
+done
+
+if [[ -f "$ANALYSIS_NTUPLES_DIR/metadata/grid/$out_data.r1.root" ]]; then
+  out_data="${out_data/_[1-2][0-9]/}"
+  merge_dataset_hist "$ANALYSIS_NTUPLES_DIR/metadata/grid/${out_data}_15.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out_data}_16.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out_data}_17.r1.root $ANALYSIS_NTUPLES_DIR/metadata/grid/${out_data}_18.r1.root" "${out_data}_full"
+fi

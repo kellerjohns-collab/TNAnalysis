@@ -1,0 +1,3 @@
+include(AtlasCommonFunctions)
+include(AtlasDictionaryFunctions)
+include(AtlasInstallFunctions)

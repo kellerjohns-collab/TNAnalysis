@@ -1,0 +1,171 @@
+#!/bin/bash
+#
+# Merge ntuples
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run setup scripts before running" 1>&2
+  exit 1
+fi
+
+if [[ -z ${1+x} ]]; then
+  echo "Error: Set the relative input folder (first argument)!" 1>&2
+  exit 2
+fi
+
+if [[ -z ${2+x} ]]; then
+  echo "Error: Set find regex (second argument)!" 1>&2
+  exit 3
+fi
+
+if [[ ! -d "$ANALYSIS_NTUPLES_DIR/metadata" ]]; then
+  mkdir -p "$ANALYSIS_NTUPLES_DIR/metadata"
+fi
+
+GB_SIZE=1073741824
+if [[ ${2} = *"Sys"* ]]; then
+  MAX_SIZE=$((GB_SIZE*30))
+else
+  MAX_SIZE=$((GB_SIZE*20))
+fi
+
+echo "Maximum size = $((MAX_SIZE/GB_SIZE)) GB"
+
+function merge_dataset()
+{
+  echo "=== $3"
+  # All task datasets
+  local d_all_hist d_all_tree
+  d_all_hist=$(find "$1" -mindepth 1 -maxdepth 1 -type d \( -iname "*$2*" -a -iname "*.$3*" \) -a \( -iname '*hist' \) | sort)
+  d_all_tree=$(find "$1" -mindepth 1 -maxdepth 1 -type d \( -iname "*$2*" -a -iname "*.$3*" \) -a \( -iname '*tree.root' \) | sort)
+
+  # All hist files
+  local d f
+  local f_all_hist=""
+  for d in $d_all_hist; do
+    f_all_hist="$f_all_hist $(find "$d" -type f -iname '*.root*' | sort)"
+  done
+
+  merge_dataset_hist "$f_all_hist" "$3"
+
+  # All tree files
+  local f_all=""
+  for d in $d_all_tree; do
+    f_all="$f_all $(find "$d" -type f -iname '*.root*' | sort)"
+  done
+
+  # Do the splitting
+  local f_processed=""
+  local index=1
+  local total_size=0
+  local f_selected=""
+  for f in $f_all; do
+    local f_size
+    f_size=$(stat -c '%s' "$f" | awk '{ x+=$1 } END{ print x}')
+
+    total_size=$((total_size+f_size))
+    f_selected="$f_selected $f"
+
+    if [[ $total_size -gt ${MAX_SIZE} ]]; then
+      echo "Merging at $((total_size/GB_SIZE)) GB"
+
+      merge_dataset_split "$f_selected" "${3//_MC/_MC.All.${index}}"
+
+      f_processed="$f_processed$f_selected"
+
+      total_size=0
+      f_selected=""
+      index=$((index+1))
+    fi
+  done
+
+  # Final split
+  if [[ $f_selected != "" ]]; then
+    echo "Merging at $((total_size/GB_SIZE)) GB"
+
+    merge_dataset_split "$f_selected" "${3//_MC/_MC.All.${index}}"
+
+    f_processed="$f_processed$f_selected"
+  fi
+
+  local f_plist f_pall f_diff
+  # shellcheck disable=SC2001
+  f_plist=$(echo "$f_processed" | sed 's/\s/\n/g')
+  # shellcheck disable=SC2001
+  f_pall=$(echo "$f_all" | sed 's/\s/\n/g')
+  f_diff=$(diff  <(echo "${f_plist}" ) <(echo "${f_pall}"))
+  if [[ "$f_diff" != "" ]]; then
+    echo "Error: Not all files processed!" 1>&2
+    echo "$f_diff"
+    exit 4
+  fi
+}
+
+function merge_dataset_hist()
+{
+  local fname=${2}.root
+
+  local m_out="$ANALYSIS_NTUPLES_DIR/metadata/$fname"
+  if [[ ! -f $m_out ]]; then
+    hadd "$m_out" $1
+  else
+    echo "File already exists ($fname)"
+  fi
+  echo
+}
+
+function merge_dataset_split()
+{
+  local fname=${2}.root
+
+  local m_out="$ANALYSIS_NTUPLES_DIR/$fname"
+  if [[ ! -f $m_out ]]; then
+    hadd "$m_out" $1
+  else
+    echo "File already exists ($fname)"
+  fi
+  echo
+}
+
+function merge_dataset_data()
+{
+  echo "=== $3"
+
+  local d_all_hist d_all
+  d_all_hist=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname "*.$3*" \) -a \( -iname '*hist' \) | sort)
+  d_all=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname "*.$3*" \) -a \( -iname '*tree.root' \) | sort)
+
+  # All hist files
+  local f_all_hist=""
+  for d in $d_all_hist; do
+    f_all_hist="$f_all_hist $(find "$d" -type f -iname '*.root*' | sort)"
+  done
+
+  merge_dataset_hist "$f_all_hist" "$3"
+
+  # All hist files
+  local f_all=""
+  for d in $d_all; do
+    f_all="$f_all $(find "$d" -type f -iname '*.root*' | sort)"
+  done
+
+  local m_out="$ANALYSIS_NTUPLES_DIR/$3.Nominal.1.root"
+  if [[ ! -f $m_out ]]; then
+    hadd "$m_out" $f_all
+  else
+    echo "File already exists"
+  fi
+
+  echo
+}
+
+files_MC=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname '*_tree.root' \) | grep MC | sed 's/.*\.\(.*MC\).*/\1/' | sort | uniq)
+files_data=$(find "$1" -maxdepth 1 -type d \( -iname "*$2*" -a -iname '*_tree.root' \) | grep Data | sed 's/.*\.\(Data_[0-9][0-9]\).*/\1/' | sed 's/.*\.\(Data_debug_[0-9][0-9]\).*/\1/' | sort | uniq)
+
+for d in $files_MC; do
+  merge_dataset "$1" "$2" "$d"
+done
+
+for d in $files_data; do
+  merge_dataset_data "$1" "$2" "$d"
+done

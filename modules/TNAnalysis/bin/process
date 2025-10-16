@@ -1,0 +1,69 @@
+#!/bin/bash
+#
+# Prepare, run and post-process the jobs
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Processing jobs"
+export TASK_INPUT_REQUIRED=1
+export TASK_SYSTEMATICS_REQUIRED=1
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"
+
+if [[ -z ${OPT_processing_type+x} ]]; then
+  OPT_processing_type="${ANALYSIS_DEFAULT_PROCESSING_TYPE}"
+fi
+
+if [[ "${OPT_processing_type}" != "local" ]] && [[ "${OPT_processing_type}" != "act" ]] && [[ "${OPT_processing_type}" != "condor" ]] && [[ "${OPT_processing_type}" != "slurm" ]]; then
+  log_error "Processing type '${OPT_processing_type}' is not recognised. Use 'act', 'condor', 'slurm' or 'local'."
+  exit 1
+fi
+
+if [[ -n ${ANALYSIS_ENVIRONMENT+x} ]] && [[ "${ANALYSIS_ENVIRONMENT}" != "lxplus"* ]]; then
+  log_error "Analysis environment '${ANALYSIS_ENVIRONMENT}' is not recognised. Only environments starting with 'lxplus' are supported or you should unset the variable."
+  exit 1
+fi
+
+log_info "Using processing type '$OPT_processing_type'"
+if [[ -n ${ANALYSIS_ENVIRONMENT+x} ]]; then
+  log_info "Using analysis environment '${ANALYSIS_ENVIRONMENT}'"
+fi
+echo
+
+# shellcheck source=scripts/processing/common.sh
+source "$SCRIPTS_DIR/processing/common.sh"
+# shellcheck source=scripts/processing/prepare.sh
+source "$SCRIPTS_DIR/processing/prepare.sh"
+# shellcheck source=scripts/processing/process.sh
+source "$SCRIPTS_DIR/processing/process.sh"
+# shellcheck source=scripts/processing/merge.sh
+source "$SCRIPTS_DIR/processing/merge.sh"
+
+# Prepare jobs configuration
+prepare_jobs_all
+
+if [[ ! $OPT_dry_run -eq 1 ]]; then
+  if [[ $OPT_resubmit -eq 1 ]] && [[ $OPT_processing_type != "act" ]] && [[ $OPT_processing_type != "condor" ]]; then
+    log_error "Only act and condor are supported for resubmission for now"
+    exit 20
+  fi
+
+  # Do the actual processing
+  process_"$OPT_processing_type"
+
+  # Post-process and merge
+  merge_outputs
+
+  echo
+
+  # Cleanup
+  prepare_cleanup
+fi
+
+# We have success!
+log_success "All done successfully"

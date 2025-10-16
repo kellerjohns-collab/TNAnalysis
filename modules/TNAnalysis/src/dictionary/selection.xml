@@ -1,0 +1,77 @@
+<lcgdict>
+
+    <class pattern="std::*pair*<unsigned char*unsigned char*>" />
+    <class name="std::map<std::string, float>" />
+    <class name="std::unordered_map<std::string, float>" />
+    <class name="std::vector<std::pair<unsigned char, unsigned char>>" />
+    <class name="std::vector<std::pair<std::uint8_t, std::uint8_t>>" />
+
+    <class name="LorentzChargeVector" />
+
+    <enum name="TNAnalysis::Dummy" />
+
+    <enum name="TNAnalysis::Fill::Mode" />
+    <enum name="TNAnalysis::LeptonChannel::Type" />
+    <enum name="TNAnalysis::LeptonSign::Type" />
+    <enum name="TNAnalysis::ChargeFlip::Mode" />
+    <enum name="TNAnalysis::FakeEstimation::Mode" />
+    <enum name="TNAnalysis::StatEnhancementTT::Mode" />
+    <enum name="TNAnalysis::HadronicWEstimation::Mode" />
+    <enum name="TNAnalysis::HadronicTopEstimation::Mode" />
+    <enum name="TNAnalysis::HiggsEstimation::Mode" />
+    <enum name="TNAnalysis::TTbarReweighting::Mode" />
+
+    <enum name="TNAnalysis::Quantity::Type" />
+    <enum name="TNAnalysis::Trigger::Type" />
+    <enum name="TNAnalysis::Truth::Mode" />
+
+    <enum name="TNAnalysis::ElectronID::Type" />
+    <enum name="TNAnalysis::ElectronIsolation::Type" />
+    <enum name="TNAnalysis::MuonReco::Type" />
+    <enum name="TNAnalysis::MuonIsolation::Type" />
+    <enum name="TNAnalysis::FlavourTagging::Type" />
+
+    <enum name="TNAnalysis::Publication::Type" />
+    <enum name="TNAnalysis::PlotSize::Type" />
+    <enum name="TNAnalysis::Ratio::Type" />
+    <enum name="TNAnalysis::Legend::Type" />
+
+    <enum name="TNAnalysis::Color::Type" />
+    <enum name="TNAnalysis::BaseColor::Type" />
+    <enum name="TNAnalysis::FillColor::Type" />
+    <enum name="TNAnalysis::FillLineColor::Type" />
+    <enum name="TNAnalysis::FillStyle::Type" />
+    <enum name="TNAnalysis::Palette::Type" />
+
+    <enum name="TNAnalysis::Systematics::Type" />
+
+    <enum name="TNAnalysis::Unfolding::Type" />
+    <enum name="TNAnalysis::Unfolding::SysMode" />
+
+    <function name="TNAnalysis::channel_id" />
+    <function name="TNAnalysis::channel_latex" />
+    <function name="TNAnalysis::channel_sign" />
+    <function name="TNAnalysis::quantity_name" />
+    <function name="TNAnalysis::quantity_name_long" />
+    <function name="TNAnalysis::quantity_label" />
+    <function name="TNAnalysis::sign_label" />
+
+    <function name="TNAnalysis::setupPlotting" />
+    <function name="TNAnalysis::createCanvasHelper" />
+    <function name="TNAnalysis::disableMaxThresholdCheck" />
+    <function name="TNAnalysis::higherMaxThresholdCheck" />
+    <function name="TNAnalysis::drawLabelHelper" />
+    <function name="TNAnalysis::drawLabelsHelper" />
+    <function name="TNAnalysis::drawLegendHelper" />
+    <function name="TNAnalysis::draw1DHelper" />
+    <function name="TNAnalysis::draw1DMultiGraphHelper" />
+    <function name="TNAnalysis::draw1DPullHelper" />
+    <function name="TNAnalysis::drawComparisonHelper" />
+    <function name="TNAnalysis::drawExtraGraphRatioHelper" />
+    <function name="TNAnalysis::redrawBorderHelper" />
+
+    <function name="TNAnalysis::rebin2D" />
+
+    <struct name="TNAnalysis::ROOT6_NamespaceAutoloadHook" />
+
+</lcgdict>

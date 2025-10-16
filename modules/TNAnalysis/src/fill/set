@@ -1,0 +1,72 @@
+mode/FakeElectronClosureFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeElectronClosureFill.cxx:    const LorentzChargeVector transverse = transverseVector(eventData->leptons(), eventData->MET());
+mode/FakeElectronClosureTPFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeElectronClosureTPFill.cxx:    const LorentzChargeVector transverse = transverseVector(eventData->leptons(), eventData->MET());
+mode/FakeElectronFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeElectronTPFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeMuonClosureFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeMuonClosureFill.cxx:    const LorentzChargeVector transverse = transverseVector(eventData->leptons(), eventData->MET());
+mode/FakeMuonClosureTPFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeMuonClosureTPFill.cxx:    const LorentzChargeVector transverse = transverseVector(eventData->leptons(), eventData->MET());
+mode/FakeMuonFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/FakeMuonTPFill.cxx:    eventData->setBJets(jets()->vectorsB());
+mode/MultiJetFill.cxx:        eventData->setBJets(bjet_v);
+mode/MultiJetFill.cxx:        eventData->setCJets(cjet_v);
+mode/MultiJetFill.cxx:        eventData->setBJets(bjet_v);
+mode/MultiJetFill.cxx:        eventData->setCJets(cjet_v);
+mode/MultiLeptonFill.cxx:        eventData->setBJets(bjet_v);
+mode/MultiLeptonFill.cxx:        eventData->setCJets(cjet_v);
+mode/MultiLeptonFill.cxx:        eventData->setHadronicW(truthJets()->findHadronicW(config()->jobConfig()->hadronicWEstimationMode()));
+mode/MultiLeptonFill.cxx:        eventData->setLeptonicW(calculateLeptonicW(eventData->leptons(), *eventData->MET()));
+mode/MultiLeptonFill.cxx:            = calculateTruthHadronicLeptonicTop(eventData->leptons(), eventData->bJets(), eventData->hadronicW());
+mode/MultiLeptonFill.cxx:            eventData->setHadronicTops(topsHadLep[0]);
+mode/MultiLeptonFill.cxx:            eventData->setLeptonicTops(topsHadLep[1]);
+mode/MultiLeptonFill.cxx:	  eventData->setHiggsCjets(hcc_vec);
+mode/MultiLeptonFill.cxx:            eventData->setTaus(taus()->vectorsTight());
+mode/MultiLeptonFill.cxx:        eventData->setBJets(bjet_v);
+mode/MultiLeptonFill.cxx:        eventData->setCJets(cjet_v);
+mode/MultiLeptonFill.cxx:            eventData->setPhotons(photons()->vectors());
+mode/MultiLeptonFill.cxx:        eventData->setHadronicW(jets()->findHadronicW(config()->jobConfig()->hadronicWEstimationMode()));
+mode/MultiLeptonFill.cxx:        eventData->setLeptonicW(calculateLeptonicW(eventData->leptons(), *eventData->MET()));
+mode/MultiLeptonFill.cxx:            = calculateHadronicLeptonicTop(eventData->leptons(), eventData->lightJets(), eventData->bJets(), eventData->hadronicW());
+mode/MultiLeptonFill.cxx:            eventData->setHadronicTops(topsHadLep[0]);
+mode/MultiLeptonFill.cxx:            eventData->setLeptonicTops(topsHadLep[1]);
+mode/MultiLeptonFill.cxx:    if (!validateLeptonPt(eventData->leptons())) {
+mode/MultiLeptonFill.cxx:        if (!validateCharge(eventData->leptons(), variation, &weight)) {
+mode/MultiLeptonFill.cxx:        eventData->setTaus(join<LorentzChargeVector>(taus()->vectorsTight(), taus()->vectorsStrictlyLoose()));
+mode/MultiLeptonFill.cxx:    eventData->setBJets(bjet_v);
+mode/MultiLeptonFill.cxx:    eventData->setCJets(cjet_v);
+mode/MultiLeptonFill.cxx:        eventData->setPhotons(photons()->vectors());
+mode/MultiLeptonFill.cxx:    eventData->setHadronicW(jets()->findHadronicW(config()->jobConfig()->hadronicWEstimationMode()));
+mode/MultiLeptonFill.cxx:    eventData->setLeptonicW(calculateLeptonicW(eventData->leptons(), *eventData->MET()));
+mode/MultiLeptonFill.cxx:        = calculateHadronicLeptonicTop(eventData->leptons(), eventData->lightJets(), eventData->bJets(), eventData->hadronicW());
+mode/MultiLeptonFill.cxx:        eventData->setHadronicTops(topsHadLep[0]);
+mode/MultiLeptonFill.cxx:        eventData->setLeptonicTops(topsHadLep[1]);
+mode/MultiLeptonFill.cxx:    if (!validateLeptonPt(eventData->leptons())) {
+mode/MultiLeptonFill.cxx:        if (!validateCharge(eventData->leptons(), variation)) {
+preselection/HadronicWPreselectionML.cxx:    eventData->setBJets(bjet_v);
+preselection/HadronicWPreselectionML.cxx:    eventData->setCJets(cjet_v);
+preselection/HadronicWPreselectionML.cxx:        eventData->setPhotons(photons()->vectors());
+preselection/HadronicWPreselectionML.cxx:    if (!validateLeptonPt(eventData->leptons())) {
+preselection/HadronicWPreselectionML.cxx:        if (!validateCharge(eventData->leptons(), variation, &weight)) {
+preselection/HadronicWPreselectionML.cxx:                eventData->setLightJets({lightJets[i], lightJets[j]});
+preselection/HadronicWPreselectionML.cxx:    eventData->setBJets(bjet_v);
+preselection/HadronicWPreselectionML.cxx:    eventData->setCJets(cjet_v);
+preselection/HadronicWPreselectionML.cxx:        eventData->setPhotons(photons()->vectors());
+preselection/HadronicWPreselectionML.cxx:    if (!validateLeptonPt(eventData->leptons())) {
+preselection/HadronicWPreselectionML.cxx:        if (!validateCharge(eventData->leptons(), variation)) {
+preselection/HadronicWPreselectionML.cxx:                eventData->setLightJets({lightJets[i], lightJets[j]});
+preselection/MultiLeptonPreselection.cxx:        eventData->setBJets(bjet_v);
+preselection/MultiLeptonPreselection.cxx:        eventData->setCJets(cjet_v);
+preselection/MultiLeptonPreselection.cxx:            eventData->setTaus(taus()->vectorsTight());
+preselection/MultiLeptonPreselection.cxx:        eventData->setBJets(bjet_v);
+preselection/MultiLeptonPreselection.cxx:        eventData->setCJets(cjet_v);
+preselection/MultiLeptonPreselection.cxx:            eventData->setPhotons(photons()->vectors());
+preselection/MultiLeptonPreselection.cxx:    if (!validateLeptonPt(eventData->leptons())) {
+preselection/MultiLeptonPreselection.cxx:        if (!validateCharge(eventData->leptons(), variation, &weight)) {
+preselection/MultiLeptonPreselection.cxx:        eventData->setTaus(join<LorentzChargeVector>(taus()->vectorsTight(), taus()->vectorsStrictlyLoose()));
+preselection/MultiLeptonPreselection.cxx:    eventData->setBJets(bjet_v);
+preselection/MultiLeptonPreselection.cxx:    eventData->setCJets(cjet_v);
+preselection/MultiLeptonPreselection.cxx:        eventData->setPhotons(photons()->vectors());
+preselection/MultiLeptonPreselection.cxx:    if (!validateLeptonPt(eventData->leptons())) {
+preselection/MultiLeptonPreselection.cxx:        if (!validateCharge(eventData->leptons(), variation)) {

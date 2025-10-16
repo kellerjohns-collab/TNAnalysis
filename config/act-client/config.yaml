@@ -1,0 +1,9 @@
+server: https://act.vega.izum.si
+clusters:
+  default:
+    - https://pikolit.ijs.si/batch
+    - https://rebula.ijs.si/batch
+    - https://arc01.vega.izum.si/cpu
+    - https://arc02.vega.izum.si/cpu
+    - https://hpc.arnes.si/all
+    - https://nsc.ijs.si/gridlong

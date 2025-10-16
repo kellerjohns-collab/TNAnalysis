@@ -1,0 +1,60 @@
+#!/bin/bash
+#
+# Compile
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+if [[ -z ${ANALYSIS_BUILD_DIR+x} ]] || [[ ! -d "$ANALYSIS_BUILD_DIR" ]]; then
+  echo "Build folder not present. No compilation needed."
+  exit 0
+fi
+
+if [[ ! -f "$ANALYSIS_BUILD_DIR/Makefile" ]] && [[ ! -f "$ANALYSIS_BUILD_DIR/build.ninja" ]]; then
+  echo "Makefile not present. No compilation needed."
+  exit 0
+fi
+
+export TASK_DESCRIPTION="Compiling code"
+
+# shellcheck source=scripts/common/base.sh
+source "$TNANALYSIS/scripts/common/base.sh"
+# shellcheck source=scripts/jobs/functions.sh
+source "$TNANALYSIS/scripts/jobs/functions.sh"
+# shellcheck source=scripts/common/options.sh
+source "$TNANALYSIS/scripts/common/options.sh"
+
+job_welcome
+
+pushd "$ANALYSIS_BUILD_DIR" > /dev/null || exit
+
+if [[ $OPT_run_cmake -eq 1 ]]; then
+  nice cmake .
+  if [[ $? -ne 0 ]]; then
+    echo "CMake configuration failed. Exiting."
+    exit 1
+  fi
+fi
+
+if [[ -f "$ANALYSIS_BUILD_DIR/build.ninja" ]]; then
+  nice ninja
+else
+  nice make -j"$(nproc)"
+fi
+if [[ $? -ne 0 ]]; then
+  echo "Compilation failed. Exiting."
+  exit 1
+fi
+
+if [[ $OPT_test -eq 1 ]]; then
+  ctest --output-on-failure
+  if [[ $? -ne 0 ]]; then
+    echo "Tests failed. Exiting."
+    exit 1
+  fi
+fi
+
+popd > /dev/null || exit

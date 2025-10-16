@@ -1,0 +1,677 @@
+#!/usr/bin/env python
+
+# Setup library access
+from ROOT import vector
+from ROOT import TGraphAsymmErrors, TMultiGraph
+from importlib import import_module
+from json import load
+from TNAnalysis.plot_helpers import plot
+
+# Other imports
+from TNAnalysis.enums import BaseColor, Color, PlotSize, Publication, Ratio
+
+from os import environ
+from os.path import basename, dirname, exists, join, normpath
+from sys import argv
+fit_output = environ['ANALYSIS_FIT_DIR']
+config = basename(normpath(fit_output))
+input_path = join(fit_output, 'limits')
+output_path = join(fit_output, 'plots')
+special_mode = argv[1] if len(argv) > 1 and argv[1] != 'private' else ''
+
+print('Config: {}'.format(config))
+if special_mode:
+    print('Mode: {}'.format(special_mode))
+
+# Setup config
+analysis = environ['ANALYSIS_NAME']
+analysis_module = import_module(analysis + '.analysis')
+analysis_global = analysis_module.GlobalConfig
+publication = analysis_global.publication
+if (len(argv) >= 2 and argv[1] == 'private') or (len(argv) >= 3 and argv[2] == 'private'):
+    publication = Publication.NoLabel
+blinded = analysis_global.plots[config]['blinded']
+title = analysis_global.plots[config]['title']
+particles = analysis_global.plots[config]['particles']
+extra_limits = analysis_global.plots[config]['extra_limits'] if 'extra_limits' in analysis_global.plots[config] else [
+]
+limit_label = analysis_global.plots[config]['limit_label'] if 'limit_label' in analysis_global.plots[config] else ''
+limit_title = analysis_global.plots[config]['limit_title'] if 'limit_title' in analysis_global.plots[config] else ''
+signals = analysis_global.signals
+
+# Setup style
+plot.setupPlotting()
+
+# Read data
+with open(join(dirname(analysis_module.__file__), 'xsec.json')) as f:
+    xsec = load(f)
+
+data = {}
+for name, label in [(special_mode, '')] + extra_limits:
+    data[name] = []
+    for s in signals:
+        base_name = 'limit_{}_sig{}.json' if name else 'limit_sig{}{}.json'
+        with open(join(input_path, base_name.format(name, s))) as f:
+            input_data = load(f)
+            data[name].append(input_data)
+
+data_freq = {}
+for name, label in [(special_mode, '')]:
+    data_freq[name] = []
+    for s in signals:
+        base_name = 'limit_freq_{}_sig{}.json' if name else 'limit_freq_sig{}{}.json'
+        file_name = join(input_path, base_name.format(name, s))
+        if not exists(file_name):
+            break
+        with open(file_name) as f:
+            input_data = load(f)
+            data_freq[name].append(input_data)
+
+# Config
+line_style = 2
+line_width = 2
+color_1sigma = 8
+color_2sigma = 5
+
+# Helper functions
+
+
+def setup_graphs_expected():
+    expected = TGraphAsymmErrors()
+    expected.SetTitle('Expected 95% CL limit')
+    expected.SetLineStyle(line_style)
+    expected.SetLineWidth(line_width)
+
+    expected_1sigma = TGraphAsymmErrors()
+    expected_1sigma.SetTitle('Expected limit #pm 1#sigma')
+    expected_1sigma.SetFillColor(color_1sigma)
+    expected_1sigma.SetLineColor(color_1sigma)
+    expected_2sigma = TGraphAsymmErrors()
+    expected_2sigma.SetTitle('Expected limit #pm 2#sigma')
+    expected_2sigma.SetFillColor(color_2sigma)
+    expected_2sigma.SetLineColor(color_2sigma)
+
+    mg = TMultiGraph()
+    mg.Add(expected_2sigma, 'e3')
+    mg.Add(expected_1sigma, 'e3')
+
+    return expected, expected_1sigma, expected_2sigma, mg
+
+
+def setup_graphs_observed():
+    observed = TGraphAsymmErrors()
+    observed.SetTitle('Observed 95% CL limit')
+    observed.SetLineWidth(line_width)
+    return observed
+
+
+def setup_lines():
+    line = TGraphAsymmErrors()
+    line.SetTitle(title)
+    line.SetLineColor(BaseColor.Red)
+    line.SetLineWidth(line_width)
+    line.SetFillColor(Color.RedBright)
+    line_l = TGraphAsymmErrors()
+    line_l.SetLineColor(BaseColor.Red)
+    line_l.SetLineWidth(line_width)
+    return line, line_l
+
+
+def fill_lines(in_data, line, line_l, line_x, line_xl):
+    for i, s in enumerate(signals):
+        x = xsec['sig{}'.format(s)]['xsec'] * 1000
+        x_uncert = xsec['sig{}'.format(s)]['xsec_uncert'] * 1000
+
+        line.SetPoint(line.GetN(), s, 1)
+        line_l.SetPoint(line_l.GetN(), s, 1)
+        line.SetPointError(line.GetN() - 1, 0, 0, x_uncert / x, x_uncert / x)
+        line_x.SetPoint(line_x.GetN(), s, x)
+        line_xl.SetPoint(line_xl.GetN(), s, x)
+        line_x.SetPointError(line_x.GetN() - 1, 0, 0, x_uncert, x_uncert)
+
+
+# Fill graphs
+def fill_graphs(in_data, xsec_on, expected, expected_1sigma, expected_2sigma, observed=None):
+    for i, s in enumerate(signals):
+        d = in_data[i]
+        x = xsec['sig{}'.format(s)]['xsec'] * 1000 if xsec_on else 1
+
+        expected.SetPoint(expected.GetN(), s, d['exp'][2] * x)
+        expected_1sigma.SetPoint(expected_1sigma.GetN(), s, d['exp'][2] * x)
+        expected_1sigma.SetPointError(expected_1sigma.GetN() - 1, 0, 0,
+                                      (d['exp'][2] - d['exp'][1]) * x, (d['exp'][3] - d['exp'][2]) * x)
+        expected_2sigma.SetPoint(expected_2sigma.GetN(), s, d['exp'][2] * x)
+        expected_2sigma.SetPointError(expected_2sigma.GetN() - 1, 0, 0,
+                                      (d['exp'][2] - d['exp'][0]) * x, (d['exp'][4] - d['exp'][2]) * x)
+
+        if not blinded:
+            observed.SetPoint(observed.GetN(), s, d['obs'] * x)
+
+
+# Asym
+expected, expected_1sigma, expected_2sigma, mg = setup_graphs_expected()
+expected_x, expected_1sigma_x, expected_2sigma_x, mg_x = setup_graphs_expected()
+if not blinded:
+    observed = setup_graphs_observed()
+    observed_x = setup_graphs_observed()
+line, line_l = setup_lines()
+line_x, line_xl = setup_lines()
+
+fill_lines(data[special_mode], line, line_l, line_x, line_xl)
+if not blinded:
+    fill_graphs(data[special_mode], False,
+                expected, expected_1sigma, expected_2sigma, observed)
+    fill_graphs(data[special_mode], True,
+                expected_x, expected_1sigma_x, expected_2sigma_x, observed_x)
+else:
+    fill_graphs(data[special_mode], False,
+                expected, expected_1sigma, expected_2sigma)
+    fill_graphs(data[special_mode], True,
+                expected_x, expected_1sigma_x, expected_2sigma_x)
+
+# Freq
+if data_freq[special_mode]:
+    expected_freq, expected_1sigma_freq, expected_2sigma_freq, mg_freq = setup_graphs_expected()
+    expected_x_freq, expected_1sigma_x_freq, expected_2sigma_x_freq, mg_x_freq = setup_graphs_expected()
+    if not blinded:
+        observed_freq = setup_graphs_observed()
+        observed_x_freq = setup_graphs_observed()
+    line_freq, line_l_freq = setup_lines()
+    line_x_freq, line_xl_freq = setup_lines()
+
+    fill_lines(data_freq[special_mode], line_freq, line_l_freq,
+               line_x_freq, line_xl_freq)
+    if not blinded:
+        fill_graphs(data_freq[special_mode], False,
+                    expected_freq, expected_1sigma_freq, expected_2sigma_freq,
+                    observed_freq)
+        fill_graphs(data_freq[special_mode], True,
+                    expected_x_freq, expected_1sigma_x_freq, expected_2sigma_x_freq,
+                    observed_x_freq)
+    else:
+        fill_graphs(data_freq[special_mode], False,
+                    expected_freq, expected_1sigma_freq, expected_2sigma_freq)
+        fill_graphs(data_freq[special_mode], True,
+                    expected_x_freq, expected_1sigma_x_freq, expected_2sigma_x_freq)
+
+# Extra
+list_color = [BaseColor.Black, BaseColor.Black, BaseColor.Blue, BaseColor.Green,
+              BaseColor.Magenta, BaseColor.Orange, BaseColor.Gray, BaseColor.Cyan]
+list_style = [1, 3, 2, 4, 6, 7, 8, 9]
+extra_obs = []
+extra_list = vector('TGraphAsymmErrors')()
+extra_options = vector('string')()
+mg_e = TMultiGraph()
+if not special_mode and extra_limits:
+    for i, extra in enumerate([('', 'combined')] + extra_limits):
+        o = TGraphAsymmErrors()
+        o.SetTitle(extra[1])
+        o.SetLineWidth(line_width)
+        o.SetLineColor(list_color[i])
+        o.SetLineStyle(list_style[i])
+        mg_e.Add(o, 'c')
+        extra_obs.append(o)
+        extra_list.push_back(o)
+        extra_options.push_back('l')
+
+        for i, s in enumerate(signals):
+            d = data[extra[0]][i]
+            x = xsec['sig{}'.format(s)]['xsec'] * 1000
+            if not blinded:
+                o.SetPoint(o.GetN(), s, d['obs'] * x)
+
+# Plots
+baseline = 0.88
+mass_title = 'm({}) [GeV]'.format(particles)
+
+# Plotting preparation
+graph_list = vector('TGraphAsymmErrors')()
+options = vector('string')()
+graph_list.push_back(expected)
+options.push_back('l')
+graph_list.push_back(expected_1sigma)
+options.push_back('lf')
+graph_list.push_back(expected_2sigma)
+options.push_back('lf')
+if not blinded:
+    graph_list.push_back(observed)
+    options.push_back('l')
+graph_list.push_back(line)
+options.push_back('lf')
+
+# Plot mu_signal
+canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+plot.draw1DMultiGraphHelper(
+    canvas, mg, mass_title, '#mu_{signal}', False, True, True, True)
+mg.GetXaxis().SetLimits(signals[0], signals[-1])
+mg.GetXaxis().SetRangeUser(signals[0], signals[-1])
+line.Draw('same e3')
+line_l.Draw('same c')
+expected.Draw('same c')
+if not blinded:
+    observed.Draw('same c')
+pad_main = canvas.GetPrimitive('padMain')
+plot.redrawBorderHelper(pad_main)
+
+# Legend and ATLAS
+plot.drawLegendHelper(canvas, mg, graph_list, options, 0.55, 0.45)
+plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                      '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+
+# Save the plots
+name_out_mu_sig = 'limit_{}_mu_sig'.format(
+    special_mode) if special_mode else 'limit_mu_sig'
+canvas.SaveAs(join(output_path, '{}_{}.eps'.format(name_out_mu_sig, config)))
+canvas.SaveAs(join(output_path, '{}_{}.pdf'.format(name_out_mu_sig, config)))
+canvas.SaveAs(join(output_path, '{}_{}.png'.format(name_out_mu_sig, config)))
+
+del canvas
+
+# Plot xsec
+canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+plot.draw1DMultiGraphHelper(
+    canvas, mg_x, mass_title, 'Total cross-section [fb]', False, True, True, True)
+mg_x.GetXaxis().SetLimits(signals[0], signals[-1])
+mg_x.GetXaxis().SetRangeUser(signals[0], signals[-1])
+line_x.Draw('same e3')
+line_xl.Draw('same c')
+expected_x.Draw('same c')
+if not blinded:
+    observed_x.Draw('same c')
+pad_main = canvas.GetPrimitive('padMain')
+plot.redrawBorderHelper(pad_main)
+
+# Legend and ATLAS
+plot.drawLegendHelper(canvas, mg_x, graph_list, options, 0.55, 0.92)
+plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                      '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+if limit_label:
+    plot.drawLabelHelper(PlotSize.Wide, Ratio.Disabled,
+                         limit_label, 0.6, 0.6)
+
+# Save the plots
+name_out_xsec = 'limit_{}_xsec'.format(
+    special_mode) if special_mode else 'limit_xsec'
+canvas.SaveAs(join(output_path, '{}_{}.eps'.format(name_out_xsec, config)))
+canvas.SaveAs(join(output_path, '{}_{}.pdf'.format(name_out_xsec, config)))
+canvas.SaveAs(join(output_path, '{}_{}.png'.format(name_out_xsec, config)))
+
+del canvas
+
+# Freq
+graph_list_freq = vector('TGraphAsymmErrors')()
+if data_freq[special_mode]:
+    graph_list_freq.push_back(expected_freq)
+    graph_list_freq.push_back(expected_1sigma_freq)
+    graph_list_freq.push_back(expected_2sigma_freq)
+    if not blinded:
+        graph_list_freq.push_back(observed_freq)
+    graph_list_freq.push_back(line_freq)
+
+    # Plot mu_signal
+    canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+    plot.draw1DMultiGraphHelper(
+        canvas, mg_freq, mass_title, '#mu_{signal}', False, True, True, True)
+    mg_freq.GetXaxis().SetLimits(signals[0], signals[-1])
+    mg_freq.GetXaxis().SetRangeUser(signals[0], signals[-1])
+    line_freq.Draw('same e3')
+    line_l_freq.Draw('same c')
+    expected_freq.Draw('same c')
+    if not blinded:
+        observed_freq.Draw('same c')
+    pad_main = canvas.GetPrimitive('padMain')
+    plot.redrawBorderHelper(pad_main)
+
+    # Legend and ATLAS
+    plot.drawLegendHelper(
+        canvas, mg_freq, graph_list_freq, options, 0.55, 0.45)
+    plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                          '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+
+    # Save the plots
+    name_out_mu_sig = 'limit_{}_mu_sig_freq'.format(
+        special_mode) if special_mode else 'limit_mu_sig_freq'
+    canvas.SaveAs(
+        join(output_path, '{}_{}.eps'.format(name_out_mu_sig, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.pdf'.format(name_out_mu_sig, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.png'.format(name_out_mu_sig, config)))
+
+    del canvas
+
+    # Plot xsec
+    canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+    # mg_x_freq.GetHistogram().SetMinimum(0.7)
+    # mg_x_freq.GetHistogram().SetMaximum(1e3)
+    plot.draw1DMultiGraphHelper(
+        canvas, mg_x_freq, mass_title, 'Total cross-section [fb]', False, True, False, False)
+    mg_x_freq.GetXaxis().SetLimits(signals[0], signals[-1])
+    mg_x_freq.GetXaxis().SetRangeUser(signals[0], signals[-1])
+    line_x_freq.Draw('same e3')
+    line_xl_freq.Draw('same c')
+    expected_x_freq.Draw('same c')
+    if not blinded:
+        observed_x_freq.Draw('same c')
+    pad_main = canvas.GetPrimitive('padMain')
+    plot.redrawBorderHelper(pad_main)
+
+    # Legend and ATLAS
+    plot.drawLegendHelper(
+        canvas, mg_x_freq, graph_list_freq, options, 0.55, 0.92)
+    plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                          '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+    if limit_label:
+        plot.drawLabelHelper(PlotSize.Wide, Ratio.Disabled,
+                             limit_label, 0.6, 0.6)
+
+    # Save the plots
+    name_out_xsec = 'limit_{}_xsec_freq'.format(
+        special_mode) if special_mode else 'limit_xsec_freq'
+    canvas.SaveAs(join(output_path, '{}_{}.eps'.format(name_out_xsec, config)))
+    canvas.SaveAs(join(output_path, '{}_{}.pdf'.format(name_out_xsec, config)))
+    canvas.SaveAs(join(output_path, '{}_{}.png'.format(name_out_xsec, config)))
+
+    del canvas
+
+    # Plot ratio
+    mg_ratio = TMultiGraph()
+    expected_ratio, _, _, _ = setup_graphs_expected()
+    mg_ratio.Add(expected_ratio, 'c')
+    if not blinded:
+        observed_ratio = setup_graphs_observed()
+        mg_ratio.Add(observed_ratio, 'c')
+    graph_list_ratio = vector('TGraphAsymmErrors')()
+    graph_list_ratio.push_back(expected_ratio)
+    if not blinded:
+        graph_list_ratio.push_back(observed_ratio)
+
+    for i, s in enumerate(signals):
+        ef = data_freq[special_mode][i]['exp'][2]
+        ea = data[special_mode][i]['exp'][2]
+
+        of = data_freq[special_mode][i]['obs']
+        oa = data[special_mode][i]['obs']
+
+        expected_ratio.SetPoint(expected_ratio.GetN(), s, ef / ea)
+        if not blinded:
+            observed_ratio.SetPoint(observed_ratio.GetN(), s, of / oa)
+
+    mg_ratio.GetHistogram().SetMinimum(0.89)
+    mg_ratio.GetHistogram().SetMaximum(1.3)
+
+    canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+    plot.draw1DMultiGraphHelper(
+        canvas, mg_ratio, mass_title, 'Ratio frequentist / asymptotic', False, False, False, False)
+    mg_ratio.GetXaxis().SetLimits(signals[0], signals[-1])
+    mg_ratio.GetXaxis().SetRangeUser(signals[0], signals[-1])
+    pad_main = canvas.GetPrimitive('padMain')
+    plot.redrawBorderHelper(pad_main)
+
+    # Legend and ATLAS
+    plot.drawLegendHelper(
+        canvas, mg_ratio, graph_list_ratio, options, 0.55, 0.92)
+    plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                          '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+
+    # Save the plots
+    name_out_ratio = 'limit_{}_ratio_freq'.format(
+        special_mode) if special_mode else 'limit_ratio_freq'
+    canvas.SaveAs(
+        join(output_path, '{}_{}.eps'.format(name_out_ratio, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.pdf'.format(name_out_ratio, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.png'.format(name_out_ratio, config)))
+
+    del canvas
+
+    # Plot overlay
+    observed_o = observed_x.Clone()
+    expected_o = expected_x.Clone()
+    expected_1sigma_o = expected_1sigma_x.Clone()
+    expected_2sigma_o = expected_2sigma_x.Clone()
+
+    mg_o = TMultiGraph()
+    mg_o.Add(expected_2sigma_o, 'e3')
+    mg_o.Add(expected_1sigma_o, 'e3')
+
+    canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+    plot.draw1DMultiGraphHelper(
+        canvas, mg_o, mass_title, 'Total cross-section [fb]', False, True, True, True)
+    mg_o.GetXaxis().SetLimits(signals[0], signals[-1])
+    mg_o.GetXaxis().SetRangeUser(signals[0], signals[-1])
+    expected_2sigma_x_freq.SetFillColorAlpha(6, 0.5)
+    expected_2sigma_x_freq.SetLineColorAlpha(6, 0)
+    expected_2sigma_x_freq.SetTitle('Exp. freq. limit #pm 2#sigma')
+    expected_2sigma_x_freq.Draw('same e3')
+    expected_1sigma_x_freq.SetFillColorAlpha(9, 0.85)
+    expected_1sigma_x_freq.SetLineColorAlpha(9, 0)
+    expected_1sigma_x_freq.SetTitle('Exp. freq. limit #pm 1#sigma')
+    expected_1sigma_x_freq.Draw('same e3')
+    line_x_freq.Draw('same e3')
+    line_xl_freq.Draw('same c')
+    expected_x.Draw('same c')
+    expected_x_freq.SetLineColor(4)
+    expected_x_freq.SetTitle('Exp. freq. 95% CL limit')
+    expected_x_freq.Draw('same c')
+    if not blinded:
+        observed_o.Draw('same c')
+        observed_x_freq.SetLineColor(4)
+        observed_x_freq.SetTitle('Obs. freq. 95% CL limit')
+        observed_x_freq.Draw('same c')
+    pad_main = canvas.GetPrimitive('padMain')
+    plot.redrawBorderHelper(pad_main)
+
+    # Legend and ATLAS
+    expected_o.SetTitle('Exp. asym. 95% CL limit')
+    expected_1sigma_o.SetTitle('Exp. asym. limit #pm 1#sigma')
+    expected_2sigma_o.SetTitle('Exp. asym. limit #pm 2#sigma')
+    if not blinded:
+        observed_o.SetTitle('Obs. asym. 95% CL limit')
+
+    options_overlay = vector('string')()
+    options_overlay.push_back('l')
+    options_overlay.push_back('l')
+    options_overlay.push_back('lf')
+    options_overlay.push_back('lf')
+    options_overlay.push_back('lf')
+    options_overlay.push_back('lf')
+    options_overlay.push_back('l')
+    options_overlay.push_back('l')
+    graph_list_overlay = vector('TGraphAsymmErrors')()
+    graph_list_overlay.push_back(expected_o)
+    graph_list_overlay.push_back(expected_x_freq)
+    graph_list_overlay.push_back(expected_1sigma_o)
+    graph_list_overlay.push_back(expected_2sigma_o)
+    graph_list_overlay.push_back(expected_1sigma_x_freq)
+    graph_list_overlay.push_back(expected_2sigma_x_freq)
+    if not blinded:
+        graph_list_overlay.push_back(observed_o)
+        graph_list_overlay.push_back(observed_x_freq)
+
+    plot.drawLegendHelper(
+        canvas, mg_o, graph_list_overlay, options_overlay, 0.55, 0.93)
+    plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                          '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+    # Save the plots
+    name_out_overlay = 'limit_{}_overlay_freq'.format(
+        special_mode) if special_mode else 'limit_overlay_freq'
+    canvas.SaveAs(
+        join(output_path, '{}_{}.eps'.format(name_out_overlay, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.pdf'.format(name_out_overlay, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.png'.format(name_out_overlay, config)))
+
+    del canvas
+    del graph_list_overlay
+    del options_overlay
+
+# Plot extra
+if not special_mode and extra_limits and not blinded:
+    canvas = plot.createCanvasHelper(PlotSize.Rectangle)
+    plot.draw1DMultiGraphHelper(
+        canvas, mg_e, mass_title, 'Total cross-section [fb]', False, True, True, True)
+    mg_e.GetXaxis().SetLimits(signals[0], signals[-1])
+    mg_e.GetXaxis().SetRangeUser(signals[0], signals[-1])
+    if len(signals) < 8:
+        mg_e.GetHistogram().SetMaximum(1e2)
+    line_xl.Draw('same c')
+    pad_main = canvas.GetPrimitive('padMain')
+    plot.redrawBorderHelper(pad_main)
+
+    # Legend and ATLAS
+    plot.drawLegendHelper(canvas, mg_e, extra_list,
+                          extra_options, 0.675, 0.92, 2)
+    plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                          '#sqrt{s} = 13 TeV, 139 fb^{-1}', limit_title, '', 0, BaseColor.Black, 0.19, baseline)
+
+    # Save the plots
+    name_out_extra = 'limit_extra'
+    canvas.SaveAs(
+        join(output_path, '{}_{}.eps'.format(name_out_extra, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.pdf'.format(name_out_extra, config)))
+    canvas.SaveAs(
+        join(output_path, '{}_{}.png'.format(name_out_extra, config)))
+
+    del canvas
+
+print()
+
+
+def print_limits(in_data, expected, expected_1sigma, expected_2sigma, observed=None):
+    # Print out observed and expected limits
+    for i, s in enumerate(signals):
+        d = in_data[i]
+        x = xsec['sig{}'.format(s)]['xsec'] * 1000
+        if not blinded:
+            print('{} observed: {:1.2f} \t {:2.2f}'.format(
+                s, d['obs'], d['obs'] * x))
+        print('{} expected: {:1.2f}^{}_{}'.format(s, d['exp'][2], '{+' + '{:1.2f}'.format(
+            d['exp'][3] - d['exp'][2]) + '}', '{-' + '{:1.2f}'.format(d['exp'][2] - d['exp'][1]) + '}'))
+        print('{} expected x-sec: {:1.2f}^{}_{}'.format(s, d['exp'][2] * x, '{+' + '{:1.2f}'.format(
+            (d['exp'][3] - d['exp'][2]) * x) + '}', '{-' + '{:1.2f}'.format((d['exp'][2] - d['exp'][1]) * x) + '}'))
+
+    # Print out the exact limit value
+    exp = TGraphAsymmErrors()
+    exp_1up = TGraphAsymmErrors()
+    exp_1down = TGraphAsymmErrors()
+    exp_2up = TGraphAsymmErrors()
+    exp_2down = TGraphAsymmErrors()
+    for i in range(expected.GetN()):
+        x = expected.GetX()[i]
+        y = expected.GetY()[i]
+        exp.SetPoint(i, y, x)
+        exp_1up.SetPoint(i, y - expected_1sigma.GetEYlow()[i], x)
+        exp_1down.SetPoint(i, y + expected_1sigma.GetEYhigh()[i], x)
+        exp_2up.SetPoint(i, y - expected_2sigma.GetEYlow()[i], x)
+        exp_2down.SetPoint(i, y + expected_2sigma.GetEYhigh()[i], x)
+    exp.Sort()
+
+    print()
+    print('Expected limit: {}'.format(exp.Eval(1, 0, 'S')))
+    print('Expected limit 1up: {}'.format(exp_1up.Eval(1, 0, 'S')))
+    print('Expected limit 1dn: {}'.format(exp_1down.Eval(1, 0, 'S')))
+    print('Expected limit 2up: {}'.format(exp_2up.Eval(1, 0, 'S')))
+    print('Expected limit 2dn: {}'.format(exp_2down.Eval(1, 0, 'S')))
+    print('Expected limit LaTeX: {:3.1f}^{{{:+3.1f}}}_{{{:-3.1f}}}'.format(
+        exp.Eval(1, 0, 'S'),
+        exp_1up.Eval(1, 0, 'S') - exp.Eval(1, 0, 'S'),
+        exp_1down.Eval(1, 0, 'S') - exp.Eval(1, 0, 'S'))
+
+
+    )
+
+    if not blinded:
+        obs = TGraphAsymmErrors()
+        for i in range(observed.GetN()):
+            x = observed.GetX()[i]
+            y = observed.GetY()[i]
+            obs.SetPoint(i, y, x)
+        obs.Sort()
+
+        print('Observed limit: {}'.format(obs.Eval(1, 0, 'S')))
+
+
+def produce_hepdata(file_name, in_data, expected, expected_1sigma, expected_2sigma, observed=None):
+    # Produce HEPData table
+    with open(join(output_path, file_name), 'w') as file:
+        file.write('independent_variables:\n')
+        file.write('- header: {name: Mass, units: GeV}\n')
+        file.write('  values:\n')
+        for s in signals:
+            file.write('  - value: {}\n'.format(s))
+
+        file.write('dependent_variables:\n')
+
+        if observed:
+            file.write(
+                "- header: {name: 'Cross section upper limit at 95% CL', units: fb}\n")
+            file.write('  qualifiers:\n')
+            file.write('  - {name: Limit, value: Observed}\n')
+            file.write('  - {name: SQRT(S), units: GeV, value: 13000}\n')
+            file.write(
+                "  - {name: LUMINOSITY, units: 'fb$^{-1}$', value: 139}\n")
+            file.write('  values:\n')
+            for i, s in enumerate(signals):
+                d = in_data[i]
+                x = xsec['sig{}'.format(s)]['xsec'] * 1000
+                if not blinded:
+                    file.write('  - value: {}\n'.format(d['obs'] * x))
+
+        file.write(
+            "- header: {name: 'Cross section upper limit at 95% CL', units: fb}\n")
+        file.write('  qualifiers:\n')
+        file.write('  - {name: Limit, value: Expected}\n')
+        file.write('  - {name: SQRT(S), units: GeV, value: 13000}\n')
+        file.write(
+            "  - {name: LUMINOSITY, units: 'fb$^ {-1}$', value: 139}\n")
+        file.write('  values:\n')
+        for i, s in enumerate(signals):
+            d = in_data[i]
+            x = xsec['sig{}'.format(s)]['xsec'] * 1000
+            if not blinded:
+                file.write('  - value: {}\n'.format(d['exp'][2] * x))
+                file.write('    errors:\n')
+                file.write(
+                    "    - {{ asymerror: {{ plus: {}, minus: -{} }}, label: '1 sigma' }}\n".format((d['exp'][3] - d['exp'][2]) * x, (d['exp'][2] - d['exp'][1]) * x))
+                file.write(
+                    "    - {{ asymerror: {{ plus: {}, minus: -{} }}, label: '2 sigma' }}\n".format((d['exp'][4] - d['exp'][2]) * x, (d['exp'][2] - d['exp'][0]) * x))
+
+
+print()
+
+# Asym
+print('Asymptotic')
+if not blinded:
+    print_limits(data[special_mode], expected,
+                 expected_1sigma, expected_2sigma, observed)
+    produce_hepdata('limit_xsec_{}.yaml'.format(config),
+                    data[special_mode], expected,
+                    expected_1sigma, expected_2sigma, observed)
+else:
+    print_limits(data[special_mode], expected,
+                 expected_1sigma, expected_2sigma)
+    produce_hepdata('limit_xsec_{}.yaml'.format(config),
+                    data[special_mode], expected,
+                    expected_1sigma, expected_2sigma)
+
+print()
+
+# Freq
+if data_freq[special_mode]:
+    print('Frequentist')
+    if not blinded:
+        print_limits(data_freq[special_mode], expected_freq,
+                     expected_1sigma_freq, expected_2sigma_freq, observed_freq)
+        produce_hepdata('limit_xsec_freq_{}.yaml'.format(config),
+                        data_freq[special_mode], expected_freq,
+                        expected_1sigma_freq, expected_2sigma_freq, observed_freq)
+    else:
+        print_limits(data_freq[special_mode], expected_freq,
+                     expected_1sigma_freq, expected_2sigma_freq)
+        produce_hepdata('limit_xsec_freq_{}.yaml'.format(config),
+                        data_freq[special_mode], expected_freq,
+                        expected_1sigma_freq, expected_2sigma_freq)

@@ -1,0 +1,38 @@
+#!/bin/bash
+#
+# Sheck samples used for parameters
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Listing samples"
+export TASK_INPUT_REQUIRED=1
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+total=0
+
+function task_command()
+{
+  count=0
+  for f in $(find "$INPUT_PATH" -mindepth 1 -maxdepth 1 \( -iname '*.root*' -a \( $INPUT_FIND \) \) | sort); do
+    sample=${f//${INPUT_PATH}\//}
+    sample=${sample//\.root/}
+    events=$(get_event_count "$sample")
+
+    echo "$sample ($events)"
+
+    count=$((count+events));
+    total=$((total+events));
+  done
+
+  echo "Current events: $count"
+  echo "Total events: $total"
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

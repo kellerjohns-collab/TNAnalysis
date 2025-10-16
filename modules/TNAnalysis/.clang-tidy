@@ -1,0 +1,9 @@
+---
+Checks: 'clang-diagnostic-*,clang-analyzer-*,bugprone-*,cppcoreguidelines-*,google-*,misc-*,modernize-*,performance-*,readability-*,-bugprone-easily-swappable-parameters,-cppcoreguidelines-avoid-non-const-global-variables,-misc-no-recursion,-misc-use-internal-linkage,-modernize-use-trailing-return-type,-modernize-avoid-bind,-readability-function-cognitive-complexity,-readability-identifier-length'
+WarningsAsErrors: 'clang-diagnostic-*,clang-analyzer-*,bugprone-*,cppcoreguidelines-*,google-*,misc-*,modernize-*,performance-*,readability-*'
+CheckOptions:
+ - key: cppcoreguidelines-special-member-functions.AllowMissingMoveFunctions
+   value: 1
+ - key: misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic
+   value: 1
+...

@@ -1,0 +1,57 @@
+#!/bin/bash
+#
+# Plot histograms
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Plotting"
+export TASK_INPUT_REQUIRED=0
+export TASK_SYSTEMATICS_REQUIRED=1
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra="--systematics $OPT_systematics"
+  if [[ ! $JOB_fakes -eq 1 && ! $JOB_fakes_model -eq 1 ]]; then
+    extra="$extra --no-fakes"
+  fi
+  if [[ $OPT_enable_significance -eq 1 ]]; then
+    extra="$extra --significance"
+  fi
+  if [[ $OPT_enable_fit -eq 1 ]]; then
+    extra="$extra -f"
+  fi
+  if [[ $OPT_enable_scaling -eq 1 ]]; then
+    extra="$extra --scale"
+  fi
+  if [[ $OPT_enable_archive -eq 1 ]]; then
+    extra="$extra --archive"
+  fi
+  if [[ $OPT_plotting_nopub -eq 1 ]]; then
+    extra="$extra --no-pub"
+  fi
+  if [[ $OPT_plotting_signal_overlay -eq 1 ]]; then
+    extra="$extra -o"
+  fi
+  if [[ $OPT_input_truth -eq 1 ]]; then
+    OPT_task_mode="truth"
+    if [[ $JOB_fakes -eq 1 && $JOB_fakes_model -eq 1 ]]; then
+      extra="$extra --no-fakes"
+    fi
+  fi
+  if [[ "$OPT_task_mode" == *"fit"* ]]; then
+    extra="$extra --fit-input $ANALYSIS_FIT_DIR/systematics"
+  fi
+
+  job_representative_metadata
+
+  tn_plot "$OUTPUT_BASE/config.json" "$VAR_representative_metadata" "$OUTPUT_HIST" "$OUTPUT_BASE" "$OUTPUT_PLOTS" "$OUTPUT_LATEX" $extra --mode "$OPT_task_mode"
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

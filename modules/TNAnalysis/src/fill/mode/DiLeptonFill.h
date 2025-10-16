@@ -1,0 +1,31 @@
+#ifndef TN_DILEPTONFILL_
+#define TN_DILEPTONFILL_
+
+#include "fill/mode/MultiLeptonFill.h"
+
+#include <memory>
+
+class TChain;
+
+namespace TNAnalysis
+{
+
+class ConfigManager;
+class SampleInfoManager;
+class SystematicsManager;
+
+class DiLeptonFill : public MultiLeptonFill
+{
+public:
+    DiLeptonFill(ConfigManager *config,
+                 SampleInfoManager *sampleInfo,
+                 SystematicsManager *systematics,
+                 std::unique_ptr<TChain> chain);
+
+    void init() final;
+    void processEvent(double weight) final;
+};
+
+} // namespace TNAnalysis
+
+#endif // TN_DILEPTONFILL_

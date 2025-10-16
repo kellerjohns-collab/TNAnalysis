@@ -1,0 +1,16 @@
+
+code=$?
+
+echo
+echo "Finished with exit code: $code"
+
+# Check for return code
+if [[ ! $code -eq 0 ]]; then
+  touch FAILED
+  if [[ -f "hist.root" ]]; then
+    rm "hist.root"
+  fi
+  exit $code
+fi
+
+touch SUCCESS

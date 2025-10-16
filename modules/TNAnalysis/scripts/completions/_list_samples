@@ -1,0 +1,30 @@
+#compdef list_samples
+
+typeset -A opt_args
+
+source "$TNANALYSIS/scripts/completions/common.sh"
+
+_list_samples() {
+  local curcontext="$curcontext" state line
+
+  _arguments -C \
+    '*:jobs:->jobs_list' \
+    '-i:input:->input_list'
+
+  case "$state" in
+    (jobs_list)
+      local -a jobs
+      __TN_jobs
+
+      _describe -t jobs 'job' jobs
+    ;;
+    (input_list)
+      local -a input
+      __TN_input
+
+      _describe -t input 'input' input
+    ;;
+  esac
+}
+
+_list_samples "$@"

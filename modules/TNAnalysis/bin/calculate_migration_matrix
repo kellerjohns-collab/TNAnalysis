@@ -1,0 +1,30 @@
+#!/bin/bash
+#
+# Calculate migration matrix
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Calculating migration matrix"
+export TASK_INPUT_REQUIRED=0
+export TASK_SYSTEMATICS_REQUIRED=1
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra="--systematics $OPT_systematics"
+  if [[ $OPT_enable_fit -eq 1 ]]; then
+    extra="$extra --fit-input $ANALYSIS_FIT_DIR/systematics"
+  fi
+
+  job_representative_metadata
+
+  tn_migration_matrix "$OUTPUT_BASE/config.json" "$VAR_representative_metadata" "$OUTPUT_HIST" "$OUTPUT_TRUTH" "$OUTPUT_BASE" $extra
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

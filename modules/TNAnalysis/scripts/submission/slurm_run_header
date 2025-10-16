@@ -1,0 +1,48 @@
+#!/bin/bash
+#
+# Run job on the slurm-based cluster
+#
+
+# Node info
+hostname
+if [[ -f /etc/redhat-release ]]; then
+  cat /etc/redhat-release
+fi
+id
+
+echo
+
+# Prepare ATLAS environment
+export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
+# shellcheck disable=SC1090
+source "${ATLAS_LOCAL_ROOT_BASE}/user/atlasLocalSetup.sh"
+lsetup "views ${1} ${2}"
+
+echo
+
+# Test for existing success/failure
+if [[ -f SUCCESS ]]; then
+  echo "This job already succeeded. Exiting..."
+  exit 0
+fi
+if [[ -f FAILED ]]; then
+  rm FAILED
+fi
+
+TNANALYSIS="$(pwd)/code"
+if [[ -z ${3+x} ]]; then
+  # Extract tar
+  mkdir code
+  pushd code > /dev/null || exit
+  tar xzvf "../TNAnalysis.tar.gz"
+  popd > /dev/null || exit
+  echo
+else
+  TNANALYSIS="${3}/code"
+fi
+
+# Run script
+export TNANALYSIS
+export PATH="$PATH:$TNANALYSIS/bin"
+export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$TNANALYSIS/lib"
+export OMP_NUM_THREADS=1

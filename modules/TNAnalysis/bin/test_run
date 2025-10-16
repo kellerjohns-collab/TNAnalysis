@@ -1,0 +1,184 @@
+#!/bin/bash
+#
+# Run test locally
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Running local tests"
+export TASK_INPUT_REQUIRED=0
+export TASK_SYSTEMATICS_REQUIRED=1
+
+export OMP_NUM_THREADS=1
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+function task_command()
+{
+  local inputSample inputMetaMC inputFileMC
+  if [[ -n ${ANALYSIS_TEST_SAMPLE+x} ]]; then
+    inputSample="$ANALYSIS_TEST_SAMPLE"
+  else
+    inputSample="singletop_inclusive_Wt_DR_dyn_MC"
+  fi
+
+  job_validate_sys
+
+  inputMetaMC="$INPUT_PATH/metadata/$inputSample.root"
+  if [[ -f "$INPUT_PATH/$inputSample.All.1.root" ]]; then
+    inputFileMC="$INPUT_PATH/$inputSample.All.1.root"
+  fi
+  if [[ -f "$INPUT_PATH/$inputSample.All.33.root" ]]; then
+    inputFileMC="$INPUT_PATH/$inputSample.All.33.root"
+  fi
+  if [[ "$OPT_systematics" == "Theory" ]] || [[ $OPT_input_truth -eq 1 ]]; then
+    if [[ -f "$INPUT_PATH/$inputSample.Theory.1.root" ]]; then
+      inputFileMC="$INPUT_PATH/$inputSample.Theory.1.root"
+    fi
+  else
+    if [[ -f "$INPUT_PATH/$inputSample.$OPT_systematics.1.root" ]]; then
+      inputFileMC="$INPUT_PATH/$inputSample.$OPT_systematics.1.root"
+    fi
+  fi
+  if [[ "$inputFileMC" = "" || ! -f "$inputFileMC" ]]; then
+    log_error "Input MC file not found: $inputFileMC"
+    exit 1
+  fi
+  outputFileMC="$OUTPUT_TEST/${ANALYSIS_NAME}_${1}_MC.root"
+  if [[ $OPT_input_truth -eq 1 ]]; then
+    outputFileMC="$OUTPUT_TEST/${ANALYSIS_NAME}_${1}_MC_truth.root"
+  elif [[ "$OPT_systematics" == "Theory" ]]; then
+    outputFileMC="$OUTPUT_TEST/${inputSample}.TempTheory.root"
+  fi
+  outputFileMCTheory="$OUTPUT_TEST/${ANALYSIS_NAME}_${1}_MC_theory.root"
+
+  inputMetaData="$INPUT_PATH/metadata/Data_15.root"
+  if [[ -f "$INPUT_PATH/Data_15.Nominal.1.root" ]]; then
+    inputFileData="$INPUT_PATH/Data_15.Nominal.1.root"
+  fi
+  for i in {1..100}; do
+    if [[ -f "$INPUT_PATH/Data_full.Nominal.$i.root" ]]; then
+      events=$(get_event_count "Data_full.Nominal.$i")
+      if [[ $events -eq 0 ]]; then
+        continue
+      fi
+      inputMetaData="$INPUT_PATH/metadata/Data_full.root"
+      inputFileData="$INPUT_PATH/Data_full.Nominal.$i.root"
+    elif [[ -f "$INPUT_PATH/Data_full.All.$i.root" ]]; then
+      events=$(get_event_count "Data_full.All.$i")
+      if [[ $events -eq 0 ]]; then
+        continue
+      fi
+      inputMetaData="$INPUT_PATH/metadata/Data_full.root"
+      inputFileData="$INPUT_PATH/Data_full.All.$i.root"
+    fi
+  done
+  if [[ $OPT_input_truth -eq 0 ]] && [[ -z ${inputFileData+x} || ! -f "$inputFileData" ]]; then
+    log_warning "Input data file not found: $inputFileData"
+  fi
+  outputFileData="$OUTPUT_TEST/${ANALYSIS_NAME}_${1}_data.root"
+
+  if [[ $ANALYSIS_DIRECT_IO -eq 1 ]]; then
+    inputMetaMC=$(cat "$inputMetaMC")
+    inputFileMC=$(cat "$inputFileMC")
+    if [[ -n ${inputFileData+x} ]]; then
+      inputMetaData=$(cat "$inputMetaData")
+      inputFileData=$(cat "$inputFileData")
+    fi
+  fi
+
+  job_config "$1"
+
+  if [[ -n ${INPUT_FAKEINFO+x} ]] && [[ "$OPT_systematics" != "Nominal" ]] && [[ "$OPT_systematics" != "FakeFactors" ]]; then
+    log_info "Running '$OPT_systematics' which does not need fake-factor computation. Disabling..."
+    unset INPUT_FAKEINFO
+  fi
+
+  if [[ $OPT_input_truth -eq 1 ]]; then
+    log_info "Running in truth mode which does not need fake-factor computation. Disabling..."
+    unset INPUT_FAKEINFO
+  fi
+
+  if [[ -n ${INPUT_STRESS+x} ]] && [[ "$OPT_systematics" != "StressTest" ]]; then
+    log_info "Running '$OPT_systematics' which does not need stress test reweighting. Disabling..."
+    unset INPUT_STRESS
+  elif [[ "$OPT_systematics" = "StressTest" ]] && [[ -z ${INPUT_STRESS+x} ]]; then
+    log_error "Running '$OPT_systematics' which needs stress test reweighting but 'INPUT_STRESS' not set."
+    exit 1
+  fi
+
+  if [[ -n ${INPUT_TTBAR_HF+x} ]] && [[ "$OPT_systematics" != "HeavyFlavour" ]] && [[ ! $INPUT_TTBAR_HF_FORCE -eq 1 ]]; then
+    log_info "Running '$OPT_systematics' which does not need ttbar heavy flavour info. Disabling..."
+    unset INPUT_TTBAR_HF
+  elif [[ "$OPT_systematics" = "HeavyFlavour" ]] && [[ -z ${INPUT_TTBAR_HF+x} ]]; then
+    log_error "Running '$OPT_systematics' which needs ttbar heavy flavour info but 'INPUT_TTBAR_HF' not set."
+    exit 1
+  fi
+
+  extra="--test"
+  if [[ $JOB_fakes -eq 1 ]] && [[ -n ${INPUT_FAKEINFO+x} ]] && [[ ! $ANALYSIS_TRUTH_MODE -eq 1 ]]; then
+    extra="$extra --fakes $INPUT_FAKEINFO"
+  fi
+  if [[ -n ${ANALYSIS_TTBAR_REWEIGHTING_PATH+x} ]] && [[ -d "$ANALYSIS_TTBAR_REWEIGHTING_PATH" ]]; then
+    extra="$extra --ttbar-reweighting $ANALYSIS_TTBAR_REWEIGHTING_PATH"
+    if [[ $OPT_task_ttbar_reweighting -eq 1 ]]; then
+      extra="$extra --ttbar-reweighting-force"
+    fi
+  fi
+  if [[ -n ${INPUT_STRESS+x} ]]; then
+    extra="$extra --reweighting $INPUT_STRESS"
+  fi
+  if [[ -n ${INPUT_TTBAR_HF+x} ]]; then
+    extra="$extra --ttbar-hf $INPUT_TTBAR_HF"
+  fi
+  if [[ "$SAMPLES_UNFOLDING" = *"${inputSample//_MC/}"* ]]; then
+    extra="$extra --unfolding-signal"
+  fi
+
+
+  # Generate config
+  generate_config "$1" "$OUTPUT_TEST/config.json"
+  generate_xsections "$OUTPUT_TEST/xsec.json"
+
+  special=""
+  if [[ "$OPT_task_mode" = "vtune" ]]; then
+    special="vtune -mrte-mode=native -run-pass-thru=--no-altstack -collect hotspots --"
+  elif [[ "$OPT_task_mode" = "gdb" ]]; then
+    special="gdb --args"
+  fi
+
+  echo tn_fill "$OUTPUT_TEST/config.json" "$OUTPUT_TEST/xsec.json" "$inputSample" "$inputMetaMC" "$inputFileMC" "$outputFileMC" "MC" 1 --systematics "$OPT_systematics" $extra
+  $special tn_fill "$OUTPUT_TEST/config.json" "$OUTPUT_TEST/xsec.json" "$inputSample" "$inputMetaMC" "$inputFileMC" "$outputFileMC" "MC" 1 --systematics "$OPT_systematics" $extra
+  status_MC=$?
+
+  if [[ -n ${inputFileData+x} ]] && [[ "$special" = "" ]] && [[ $status_MC -eq 0 ]] && [[ "$OPT_systematics" == "Nominal" || "$OPT_systematics" == "FakeFactors" ]] && [[ ! $OPT_input_truth -eq 1 ]]; then
+    echo
+    echo tn_fill "$OUTPUT_TEST/config.json" "$OUTPUT_TEST/xsec.json" "data" "$inputMetaData" "$inputFileData" "$outputFileData" "data" 1 --systematics "$OPT_systematics" $extra
+    tn_fill "$OUTPUT_TEST/config.json" "$OUTPUT_TEST/xsec.json" "data" "$inputMetaData" "$inputFileData" "$outputFileData" "data" 1 --systematics "$OPT_systematics" $extra
+    status_data=$?
+  fi
+
+  if [[ $status_MC -eq 0 ]] && [[ "$OPT_systematics" == "Theory" ]]; then
+    echo tn_postprocess_theory "$OUTPUT_TEST/config.json" "$OUTPUT_BASE/xsec.json" "$OPT_systematics" "$inputSample" "$inputMetaMC" "$OUTPUT_TEST" "$outputFileMCTheory"
+    if tn_postprocess_theory "$OUTPUT_TEST/config.json" "$OUTPUT_BASE/xsec.json" "$OPT_systematics" "$inputSample" "$inputMetaMC" "$OUTPUT_TEST" "$outputFileMCTheory"; then
+      if [[ $JOB_PDF4LHC -eq 1 ]]; then
+        extra_theory="--PDF4LHC"
+      fi
+      python "$SCRIPTS_DIR/python/postprocess_lhapdf.py" "$1" $inputSample "$outputFileMCTheory" $extra_theory
+    fi
+  fi
+
+  if [[ ! $status_MC -eq 0 ]]; then
+    return $status_MC
+  fi
+  if [[ ! $status_data -eq 0 ]]; then
+    return $status_data
+  fi
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

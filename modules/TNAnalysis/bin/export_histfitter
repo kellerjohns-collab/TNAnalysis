@@ -1,0 +1,48 @@
+#!/bin/bash
+#
+# Export histograms to hist fitter
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Exporting histograms for HistFitter"
+export TASK_INPUT_REQUIRED=0
+export TASK_SYSTEMATICS_REQUIRED=1
+
+OUTPUT_FILE="$ANALYSIS_CURRENT_DIR/common/HistFitter.root"
+if [[ ! -d "$ANALYSIS_CURRENT_DIR/common/" ]]; then
+  mkdir -p "$ANALYSIS_CURRENT_DIR/common/"
+fi
+
+if [[ -f "$OUTPUT_FILE" ]]; then
+  rm "$OUTPUT_FILE"
+fi
+
+# shellcheck source=scripts/processing/merge.sh
+source "$TNANALYSIS/scripts/processing/merge.sh"
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra="--systematics $OPT_systematics"
+  if [[ ! $JOB_fakes -eq 1 ]]; then
+    extra="$extra --no-fakes"
+  fi
+  if [[ $OPT_recast -eq 1 ]]; then
+    extra="$extra --recast"
+  fi
+  if [[ $OPT_disable_signal -eq 1 ]]; then
+    extra="$extra --no-signal"
+  fi
+
+  job_representative_metadata
+
+  tn_export_histfitter "$OUTPUT_BASE/config.json" "$VAR_representative_metadata" "$OUTPUT_HIST" "$OUTPUT_FILE" $extra
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

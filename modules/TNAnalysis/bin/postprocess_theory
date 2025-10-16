@@ -1,0 +1,36 @@
+#!/bin/bash
+#
+# Postprocess theory systematics
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Postprocessing theory systematics"
+export TASK_INPUT_REQUIRED=1
+
+# shellcheck source=scripts/processing/merge.sh
+source "$TNANALYSIS/scripts/processing/merge.sh"
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+  generate_xsections "$OUTPUT_BASE/xsec.json"
+
+  alternative=0
+  crossSection=0
+  if [[ "$OPT_task_mode" = "alternative" ]]; then
+    alternative=1
+  elif [[ "$OPT_task_mode" = "cross-section" ]]; then
+    crossSection=1
+  fi
+
+  if ! postprocess_theory_for_sample "$j" "$input" $alternative $crossSection; then
+    return 10
+  fi
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

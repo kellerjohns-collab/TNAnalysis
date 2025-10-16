@@ -1,0 +1,76 @@
+#!/bin/bash
+#
+# Download histograms with rucio
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Downloading outputs with rucio"
+export TASK_INPUT_REQUIRED=0
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+# make temp folder
+if [[ ! -d "$TNANALYSIS_TMPDIR" ]]; then
+  mkdir "$TNANALYSIS_TMPDIR"
+fi
+
+function task_command()
+{
+  if [[ "$OPT_grid_location" = "" ]]; then
+    log_error "Please set the dataset location using -l/--location"
+    exit 2
+  fi
+
+  if [[ "$OPT_grid_revision" = "" ]]; then
+    log_error "Please set the dataset revision using -r/--revision"
+    exit 3
+  fi
+
+  local files file file_split file_out prefix IFSORIG
+  prefix="user.$RUCIO_ACCOUNT.TNAnalysis.histograms.$ANALYSIS_NAME.$j.$OPT_grid_revision"
+  echo "Prefix: $prefix"
+
+  files=$(rucio list-files "user.$RUCIO_ACCOUNT:$prefix" --csv)
+  for file in $files; do
+    IFSORIG="$IFS"
+    IFS="," read -ra file_split <<< "$file"
+    IFS="$IFSORIG"
+    file="${file_split[0]}"
+    if [[ "$file" = "MB" ]]; then
+      continue
+    fi
+
+    file_out="${file//user.$RUCIO_ACCOUNT:$prefix/}"
+    if [[ "$file_out" = ".hist."* ]]; then
+      file_out="${file_out//.hist./}"
+
+      if [[ ! -f "$OUTPUT_HIST/$file_out" ]]; then
+        echo "    $file as $file_out"
+
+        rucio download --dir "$TNANALYSIS_TMPDIR" "$file"
+        mv "$TNANALYSIS_TMPDIR/${file//:/\/}" "$OUTPUT_HIST/$file_out"
+      fi
+    elif [[ "$file_out" = ".truth."* ]]; then
+      file_out="${file_out//.truth./}"
+
+      if [[ ! -f "$OUTPUT_TRUTH/$file_out" ]]; then
+        echo "    $file as $file_out"
+
+        rucio download --dir "$TNANALYSIS_TMPDIR" "$file"
+        mv "$TNANALYSIS_TMPDIR/${file//:/\/}" "$OUTPUT_TRUTH/$file_out"
+      fi
+    fi
+
+    if [[ -d "$TNANALYSIS_TMPDIR/user.$RUCIO_ACCOUNT" ]]; then
+      rm -r "$TNANALYSIS_TMPDIR/user.$RUCIO_ACCOUNT"
+    fi
+  done
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

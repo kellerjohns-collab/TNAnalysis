@@ -1,0 +1,7 @@
+#!/bin/bash
+
+echo "Using singularity 'singularity exec @VSCODE_SINGULARITY_ARGS@ \"@VSCODE_SINGULARITY_IMAGE@\"'"
+echo "Running GDB wrapper at '@VSCODE_PREFIX@gdb_wrapper'"
+echo
+
+singularity exec @VSCODE_SINGULARITY_ARGS@ "@VSCODE_SINGULARITY_IMAGE@" "/bin/bash" "@VSCODE_PREFIX@gdb_wrapper" "$@"

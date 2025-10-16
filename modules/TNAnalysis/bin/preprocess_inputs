@@ -1,0 +1,96 @@
+#!/bin/bash
+#
+# Preprocess inputs
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Preprocessing inputs"
+export TASK_INPUT_REQUIRED=1
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+# shellcheck source=scripts/processing/prepare.sh
+source "$TNANALYSIS/scripts/processing/prepare.sh"
+
+function get_count()
+{
+  log_info "Processing $1"
+  events=$(get_event_count "$1")
+  echo "$1 ($events)"
+}
+
+function task_command()
+{
+  if [[ ${#EVENT_COUNT_MAP[@]} -eq 0 ]]; then
+    if [[ -f "$INPUT_PATH/EVENT_COUNT_MAP.sh" ]]; then
+      source "$INPUT_PATH/EVENT_COUNT_MAP.sh"
+    fi
+  fi
+
+  if [[ ${#REMOTE_FILE_MAP[@]} -eq 0 ]]; then
+    if [[ -f "$INPUT_PATH/REMOTE_FILE_MAP.sh" ]]; then
+      source "$INPUT_PATH/REMOTE_FILE_MAP.sh"
+    fi
+    if [[ -f "$INPUT_PATH/REMOTE_FILE_MAP_RUCIO.sh" ]]; then
+      source "$INPUT_PATH/REMOTE_FILE_MAP_RUCIO.sh"
+    fi
+  fi
+
+  local samples sample inputInfo
+  for f in $(find "$INPUT_PATH" -mindepth 1 -maxdepth 1 \( -iname '*.root*' -a \( $INPUT_FIND \) \) | sort); do
+    sample=${f//${INPUT_PATH}\//}
+    sample=${sample//\.root/}
+    inputInfo="${INPUT_PATH}/counts/${sample}"
+    if [[ ! -f "${inputInfo}" ]]; then
+      samples="${samples} ${sample}"
+    elif [[ "${EVENT_COUNT_MAP[${sample}]}" = "" ]]; then
+      EVENT_COUNT_MAP[$sample]=$(cat "$inputInfo")
+    fi
+
+    if [[ $ANALYSIS_DIRECT_IO -eq 1 ]] || [[ $ANALYSIS_DIRECT_IO_RUCIO -eq 1 ]]; then
+      if [[ "${REMOTE_FILE_MAP[${sample}.root]}" = "" ]]; then
+        echo "$sample"
+        REMOTE_FILE_MAP[${sample}.root]=$(cat "$INPUT_PATH/${sample}.root")
+        REMOTE_FILE_MAP_RUCIO[${sample}.root]=$(cat "$INPUT_PATH/rucio/${sample}.root")
+      fi
+    fi
+  done
+
+  if [[ "${samples}" != "" ]]; then
+    # shellcheck disable=SC1090
+    source "$PRLL_SOURCE"
+    prll get_count $samples
+
+    for sample in $samples; do
+      EVENT_COUNT_MAP[$sample]=$(cat "${INPUT_PATH}/counts/${sample}")
+    done
+  fi
+
+  {
+    for i in "${!EVENT_COUNT_MAP[@]}"
+    do
+      echo "EVENT_COUNT_MAP[\"$i\"]=${EVENT_COUNT_MAP[$i]}"
+    done
+  } > "${INPUT_PATH}/EVENT_COUNT_MAP.sh"
+
+  {
+    for i in "${!REMOTE_FILE_MAP[@]}"
+    do
+      echo "REMOTE_FILE_MAP[\"$i\"]=\"${REMOTE_FILE_MAP[$i]}\""
+    done
+  } > "${INPUT_PATH}/REMOTE_FILE_MAP.sh"
+
+  {
+    for i in "${!REMOTE_FILE_MAP_RUCIO[@]}"
+    do
+      echo "REMOTE_FILE_MAP_RUCIO[\"$i\"]=\"${REMOTE_FILE_MAP_RUCIO[$i]}\""
+    done
+  } > "${INPUT_PATH}/REMOTE_FILE_MAP_RUCIO.sh"
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

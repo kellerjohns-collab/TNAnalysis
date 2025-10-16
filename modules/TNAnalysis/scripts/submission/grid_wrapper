@@ -1,0 +1,106 @@
+#!/bin/bash
+#
+# Run a grid job in multiprocess mode
+#
+
+# Prepare ATLAS environment
+export ATLAS_LOCAL_ROOT_BASE=/cvmfs/atlas.cern.ch/repo/ATLASLocalRootBase
+source "${ATLAS_LOCAL_ROOT_BASE}/user/atlasLocalSetup.sh"
+lsetup "views GRID_LCG_VIEW"
+
+# Prepare TNAnalysis
+TNANALYSIS="$(pwd)/code"
+export TNANALYSIS
+export PATH="$PATH:$TNANALYSIS/bin"
+export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:$TNANALYSIS/lib"
+
+if [[ -z ${ATHENA_CORE_NUMBER+x} ]]; then
+  ATHENA_CORE_NUMBER=1
+fi
+
+function max_jobs()
+{
+  while [[ $(jobs | wc -l) -ge $ATHENA_CORE_NUMBER ]]; do
+    sleep 5
+    jobs > /dev/null
+  done
+}
+
+# Arguments
+arg_files="$1"
+arg_name="$2"
+shift 2
+sys=()
+for s in "$@"; do
+  sys+=("$s")
+done
+
+echo "Running systematics: ${sys[*]}"
+echo "Available cores: $ATHENA_CORE_NUMBER"
+
+declare -a pids=()
+
+# Concurrent jobs
+c=0
+
+IFS=',' read -ra files <<< "$arg_files"
+
+for i in "${files[@]}"; do
+  c=$((c+1))
+
+  for s in "${sys[@]}"; do
+    max_jobs
+
+    echo "Process $i with systematics $s..."
+    ./grid_run "$i" "$arg_name" "$c" "$s" "$arg_name" &
+    pid=$!
+    # store PID of process
+    pids+=("$pid")
+    echo "Process $pid started"
+  done
+done
+
+# Wait for all processes to finish, will take max 14s
+# as it waits in order of launch, not order of finishing
+failed=0
+for p in "${pids[@]}"; do
+  wait "$p"
+  code=$?
+  if [[ ! $code -eq 0 ]]; then
+    failed=1
+  fi
+
+  echo "Process $p exit code $code"
+done
+
+# Report overall status
+echo
+if [[ $failed -eq 1 ]]; then
+  echo "Overall job failed"
+  exit 1
+else
+  echo "Overall job succeeded"
+fi
+
+echo
+
+# Merge results
+for s in "${sys[@]}"; do
+  declare -a filenames=()
+  for i in $(seq 1 $c); do
+    filenames+=("$i.$s.root")
+  done
+  echo
+  hadd "$s.root" "${filenames[@]}"
+  code=$?
+  echo
+  if [[ ! $code -eq 0 ]]; then
+    exit $code
+  fi
+  unset filenames
+done
+
+echo
+echo "Job done"
+
+exit 0

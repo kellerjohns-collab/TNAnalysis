@@ -1,0 +1,214 @@
+#!/usr/bin/env python
+
+from ROOT import vector, TH1D, TLatex
+from math import ceil
+from importlib import import_module
+from json import load
+
+# Setup library access
+from TNAnalysis.plot_helpers import plot, \
+    vertical_separator
+
+# Other imports
+from TNAnalysis.enums import BaseColor, Color, Legend, LeptonChannel, PlotSize, Publication, Ratio, channel_id, channel_sign, sign_label
+
+from os import environ
+from os.path import basename, join, normpath
+from sys import argv
+fit_output = environ['ANALYSIS_FIT_DIR']
+hist_output = join(environ['ANALYSIS_OUTPUT_DIR'], environ['ANALYSIS_NAME'])
+config = basename(normpath(fit_output))
+input_path = join(fit_output, 'yields')
+input_path_stat = join(hist_output, 'json')
+output_path = join(fit_output, 'plots')
+
+print('Config: {}'.format(config))
+
+# Setup config
+analysis = environ['ANALYSIS_NAME']
+analysis_global = import_module(analysis + '.analysis').GlobalConfig
+publication = analysis_global.publication
+if len(argv) >= 2 and argv[1] == 'private':
+    publication = Publication.NoLabel
+all_jobs_dict = analysis_global.plots[config]
+SRs = all_jobs_dict['SR']
+CRs = all_jobs_dict['CR']
+VRs = all_jobs_dict['VR']
+all_jobs = CRs + VRs + SRs
+
+# Setup style
+plot.setupPlotting()
+
+# Read jobs
+names = []
+labels = []
+lines_dashed = []
+lines_full = []
+for job in all_jobs:
+    analysis_job = import_module(analysis + '.' + job).JobConfig
+    channels = [(c, channel_id(c)) for c in analysis_job.channels]
+    channels.sort(key=lambda x: x[1])
+
+    for channel in channels:
+        if channel[0] == LeptonChannel.DiLepton:
+            continue
+
+        if analysis_job.fittedChannels and channel[0] not in analysis_job.fittedChannels:
+            continue
+
+        job_name = '{}_{}_{}'.format(analysis_job.exportId, sign_label(
+            analysis_job.variations[0].sign), channel[1])
+
+        print(job_name)
+        names.append(job_name)
+        labels.append(channel_sign(
+            channel[0], analysis_job.variations[0].sign).replace('\\', '#'))
+
+    if len(channels) > 1:
+        if job in CRs:
+            if CRs[-1] == job:
+                lines_full.append(len(names) - 0.5)
+            elif '_OS' not in job and '_SS' not in job:
+                # lines_dashed.append(len(names) - 0.5)
+                lines_full.append(len(names) - 0.5)
+        if job in VRs:
+            if VRs[-1] == job:
+                lines_full.append(len(names) - 0.5)
+            elif '_OS' not in job and '_SS' not in job:
+                # lines_dashed.append(len(names) - 0.5)
+                lines_full.append(len(names) - 0.5)
+        if job in SRs:
+            if SRs[-1] != job and '_OS' not in job and '_SS' not in job:
+                # lines_dashed.append(len(names) - 0.5)
+                lines_full.append(len(names) - 0.5)
+
+# Read data
+with open(join(input_path, '{}.json'.format('Systematics'))) as f:
+    input_data = load(f)
+    del input_data['TotalStat']
+    input_data['TotalStatMC'] = []
+    input_data['TotalStatData'] = []
+
+for j in names:
+    with open(join(input_path_stat, '{}_staterr.json'.format(j))) as f:
+        tmp_data = load(f)
+        input_data['TotalStatMC'].append(tmp_data['total'] * 100)
+        input_data['TotalStatData'].append(tmp_data['data'] * 100)
+
+types = [x for x in input_data.keys() if 'Total' not in x]
+types.sort()
+
+# Make histograms/graphs
+map_label = {
+    'TotalSys': 'Total uncertainty',
+    'TotalStatMC': 'MC Stat. uncertainty',
+    'TotalStatData': 'Data Stat. uncertainty',
+    'Lumi': 'Luminosity',
+    'Theory': 'Theory',
+    'Fakes': 'Misidentified leptons',
+    'Yield': 'Normalisation',
+    'Experimental': 'Experimental',
+}
+
+jobs_len = len(names)
+hist_total = TH1D('hist_total', 'hist_total', jobs_len, -0.5, jobs_len - 0.5)
+hist_stat_mc = TH1D('hist_stat_mc', 'hist_stat_mc',
+                    jobs_len, -0.5, jobs_len - 0.5)
+hist_stat_data = TH1D('hist_stat_data', 'hist_stat_data',
+                      jobs_len, -0.5, jobs_len - 0.5)
+hist_total.SetTitle(map_label['TotalSys'])
+hist_stat_mc.SetTitle(map_label['TotalStatMC'])
+hist_stat_data.SetTitle(map_label['TotalStatData'])
+max_total = 0
+for i in range(jobs_len):
+    value = float(input_data['TotalSys'][i])
+    value_stat_mc = float(input_data['TotalStatMC'][i])
+    value_stat_data = float(input_data['TotalStatData'][i])
+    max_total = max(max_total, value)
+    max_total = max(max_total, value_stat_mc)
+    max_total = max(max_total, value_stat_data)
+    hist_total.SetBinContent(i + 1, value)
+    hist_total.GetXaxis().SetBinLabel(i + 1, labels[i])
+    hist_stat_mc.SetBinContent(i + 1, value_stat_mc)
+    hist_stat_data.SetBinContent(i + 1, value_stat_data)
+max_plot = ceil(max_total) + 4
+hist_total.GetXaxis().LabelsOption('v')
+hist_total.GetYaxis().SetRangeUser(0, max_plot)
+
+hists = []
+for t in types:
+    h = TH1D('hist_' + t, 'hist_' + t, jobs_len, -0.5, jobs_len - 0.5)
+    for i in range(jobs_len):
+        h.SetBinContent(i + 1, float(input_data[t][i]))
+        h.SetTitle(map_label[t])
+    hists.append(h)
+
+# Plot
+list_color = [BaseColor.Blue, BaseColor.Orange,
+              BaseColor.Green, BaseColor.Magenta, BaseColor.Red]
+list_style = [3, 2, 4, 8, 6]
+canvas = plot.createCanvasHelper(PlotSize.Wide)
+hist_total.SetFillColor(Color.BlueBright)
+hist_total.SetLineColor(Color.BlueDark)
+hist_stat_mc.SetLineColor(BaseColor.Black)
+hist_stat_data.SetLineColor(BaseColor.Black)
+hist_stat_data.SetLineStyle(7)
+
+hist_list = vector('TH1D')()
+hist_list_total = vector('TH1D')()
+hist_list_comp = vector('TH1D')()
+hist_list.push_back(hist_total)
+hist_list.push_back(hist_stat_mc)
+hist_list.push_back(hist_stat_data)
+hist_list_total.push_back(hist_total)
+hist_list_comp.push_back(hist_stat_mc)
+hist_list_comp.push_back(hist_stat_data)
+for i, h in enumerate(hists):
+    h.SetLineColor(list_color[i])
+    h.SetLineStyle(list_style[i])
+    hist_list.push_back(h)
+    hist_list_comp.push_back(h)
+plot.draw1DHelper(canvas, hist_list, '', Ratio.Disabled, '',
+                  'Relative Uncertainty [%]', '', 0, 2, False, False, False)
+pad_main = canvas.GetPrimitive('padMain')
+
+# Lines
+lines_plotted = []
+# for line in lines_dashed:
+#     lines_plotted.append(vertical_separator(
+#         pad_main, line, False, ymin=0, ymax=max_plot))
+for i, line in enumerate(lines_full):
+    lines_plotted.append(vertical_separator(
+        pad_main, line, False, ymin=0, ymax=max_plot * 0.65 if i == 0 else max_plot))
+
+# Legend and ATLAS
+baseline = 0.87
+legendOffset = -0.1 if publication == Publication.NoLabel else 1
+labelOffset = 2 if publication == Publication.NoLabel else 3
+plot.drawLabelsHelper(Ratio.Disabled, canvas, publication,
+                      '#sqrt{s} = 13 TeV, 139 fb^{-1}', '', '', 0, BaseColor.Black, 0.11, baseline)
+plot.drawLegendHelper(canvas, hist_list_total, Legend.Fill,
+                      0.11, baseline - 0.03 - legendOffset * 0.045, Ratio.Disabled, 0, 0.035)
+plot.drawLabelHelper(PlotSize.Wide, Ratio.Disabled,
+                     '(correlated)', 0.11 + 0.05, baseline - labelOffset * 0.045)
+plot.drawLabelHelper(PlotSize.Wide, Ratio.Disabled,
+                     'Uncorrelated:', (lines_full[1] + 1.5) / jobs_len, baseline)
+plot.drawLegendHelper(canvas, hist_list_comp, Legend.Line,
+                      (lines_full[1] + 1.5) / jobs_len, baseline - 0.0125)
+
+# Category labels
+label_offset = -max_total / 5
+labels = all_jobs_dict['labels']
+latex = TLatex()
+latex.SetTextSize(0.042)
+latex.SetTextFont(42)
+latex.SetTextColor(BaseColor.Black)
+for (label, x) in labels:
+    latex.DrawLatex(x, label_offset, label)
+
+plot.redrawBorderHelper(pad_main)
+
+# Save the plots
+canvas.SaveAs(join(output_path, 'all_sys_{}.eps'.format(config)))
+canvas.SaveAs(join(output_path, 'all_sys_{}.pdf'.format(config)))
+canvas.SaveAs(join(output_path, 'all_sys_{}.png'.format(config)))

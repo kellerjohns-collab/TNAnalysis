@@ -1,0 +1,3 @@
+#!/bin/bash
+
+python "$TNANALYSIS/scripts/python/postprocess_direct_io.py" "$@"

@@ -1,0 +1,28 @@
+#!/bin/bash
+#
+# Plot histograms
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Plotting final plots"
+export TASK_INPUT_REQUIRED=0
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra=""
+  if [[ $OPT_plotting_nopub -eq 1 ]]; then
+    extra="$extra --no-pub"
+  fi
+
+  tn_plot_fit "$OUTPUT_BASE/config.json" "$ANALYSIS_FIT_DIR/yields" "$OUTPUT_HIST" "$ANALYSIS_FIT_DIR/plots" "pre" $extra
+  tn_plot_fit "$OUTPUT_BASE/config.json" "$ANALYSIS_FIT_DIR/yields" "$OUTPUT_HIST" "$ANALYSIS_FIT_DIR/plots" "post" $extra
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

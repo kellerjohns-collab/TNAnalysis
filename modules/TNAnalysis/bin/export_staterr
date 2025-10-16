@@ -1,0 +1,36 @@
+#!/bin/bash
+#
+# Export histograms stat error
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Exporting statistical error"
+export TASK_INPUT_REQUIRED=0
+
+OUTPUT_JSON_PATH="$ANALYSIS_CURRENT_DIR/json"
+
+if [[ ! -d "$OUTPUT_JSON_PATH" ]]; then
+  mkdir -p "$OUTPUT_JSON_PATH"
+fi
+
+function task_command()
+{
+  generate_config "$1" "$OUTPUT_BASE/config.json"
+
+  extra=""
+  if [[ ! $JOB_fakes -eq 1 ]]; then
+    extra="$extra --no-fakes"
+  fi
+  if [[ $OPT_disable_signal -eq 1 ]]; then
+    extra="$extra --no-signal"
+  fi
+
+  tn_export_staterr "$OUTPUT_BASE/config.json" "$OUTPUT_HIST" "$OUTPUT_JSON_PATH" $extra
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

@@ -1,0 +1,37 @@
+#!/bin/bash
+#
+# Setup direct I/O
+#
+
+if [[ -z ${TNANALYSIS+x} ]]; then
+  echo "Error: run TNAnalysis setup scripts before running" 1>&2
+  exit 1
+fi
+
+export TASK_DESCRIPTION="Setting up direct I/O"
+export TASK_INPUT_REQUIRED=1
+
+# shellcheck source=scripts/processing/common.sh
+source "$TNANALYSIS/scripts/processing/common.sh"
+
+function task_command()
+{
+  if [[ "$OPT_grid_location" = "" ]]; then
+    log_error "Please set the dataset location using -l/--location"
+    exit 2
+  fi
+
+  if [[ "$GRID_NAME" = "" ]]; then
+    echo "Not available"
+    return
+  fi
+
+  if [[ ! -d "$INPUT_PATH/rucio" ]]; then
+    mkdir -p "$INPUT_PATH/rucio"
+  fi
+
+  "$TNANALYSIS_PYTHON" "$TNANALYSIS/scripts/python/list_file_pfns.py" "$j" "$OPT_grid_location" "$GRID_INPUT" "$GRID_NAME" "$OPT_input_truth"
+}
+
+# shellcheck source=scripts/common/task.sh
+source "$TNANALYSIS/scripts/common/task.sh"

@@ -1,0 +1,13 @@
+#!/bin/bash
+
+prun JOB_EXTRA \
+  --exec "./grid_wrapper %IN JOB_SAMPLE JOB_SYS" \
+  --mergeOutput \
+  --mergeScript "./grid_merge %IN %OUT" \
+  --noBuild \
+  --notExpandInDS \
+  --extFile JOB_SAMPLE.root,fake_factors.root,code/lib/libTNAnalysis.so,code/lib/libTNAnalysisDict.so,code/lib/libTNAnalysisDict.rootmap,code/lib/libTNAnalysisDict_rdict.pcm,code/lib/libonnxruntime.so.1.20.1 \
+  --maxFileSize 15000000 \
+  --outputs JOB_SYS_OUTPUT \
+  --inDS JOB_INPUT \
+  --outDS JOB_NAME

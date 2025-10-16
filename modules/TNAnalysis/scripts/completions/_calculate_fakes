@@ -1,0 +1,23 @@
+#compdef calculate_fakes
+
+typeset -A opt_args
+
+source "$TNANALYSIS/scripts/completions/common.sh"
+
+_calculate_fakes() {
+  local curcontext="$curcontext" state line
+
+  _arguments -C \
+    '*:jobs:->jobs_list'
+
+  case "$state" in
+    (jobs_list)
+      local -a jobs
+      __TN_jobs
+
+      _describe -t jobs 'job' jobs
+    ;;
+  esac
+}
+
+_calculate_fakes "$@"
